@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
 
 from app.db.session import get_db
 from app.models.account import Account
@@ -51,6 +52,15 @@ def create_transaction(
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
 
+    if (
+        data.transaction_type == "expense"
+        and data.amount > account.balance
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Insufficient account balance"
+        )
+
     transaction = Transaction(
         **data.model_dump(),
         user_id=current_user.id
@@ -78,9 +88,18 @@ def list_transactions(
     start_date: date | None = None,
     end_date: date | None = None,
     account_id: int | None = None,
+    search: str | None = Query(default=None, min_length=1, max_length=100),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(
+            status_code=422,
+            detail="Start date cannot be after end date"
+        )
+    
     query = db.query(Transaction).filter(
         Transaction.user_id == current_user.id
     )
@@ -106,10 +125,24 @@ def list_transactions(
     if account_id:
         query = query.filter(Transaction.account_id == account_id)
 
+    if search:
+        search_term = f"%{search.strip()}%"
+
+        query = query.filter(
+            or_(
+                Transaction.category.ilike(search_term),
+                Transaction.description.ilike(search_term),
+                Account.name.ilike(search_term),
+            )
+        ).join(
+            Account,
+            Transaction.account_id == Account.id
+        )
+
     return query.order_by(
         Transaction.transaction_date.desc(),
         Transaction.id.desc()
-    ).all()
+    ).offset(skip).limit(limit).all()
 
 
 @router.get("/{transaction_id}", response_model=TransactionResponse)
@@ -139,7 +172,7 @@ def update_transaction(
     transaction = db.query(Transaction).filter(
         Transaction.id == transaction_id,
         Transaction.user_id == current_user.id
-    ).first()
+    ).with_for_update().first()
 
     if not transaction:
         raise HTTPException(status_code=404, detail="Transaction not found")
@@ -151,6 +184,24 @@ def update_transaction(
 
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
+
+    # Calculate the balance after reversing the original transaction.
+    balance_after_reversal = account.balance
+
+    if transaction.transaction_type == "income":
+        balance_after_reversal -= transaction.amount
+    else:
+        balance_after_reversal += transaction.amount
+
+    # Check whether the updated expense is affordable.
+    if (
+        data.transaction_type == "expense"
+        and data.amount > balance_after_reversal
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Insufficient account balance"
+        )
 
     # Undo the old transaction's balance effect.
     apply_balance_change(
@@ -185,7 +236,7 @@ def delete_transaction(
     transaction = db.query(Transaction).filter(
         Transaction.id == transaction_id,
         Transaction.user_id == current_user.id
-    ).first()
+    ).with_for_update().first()
 
     if not transaction:
         raise HTTPException(status_code=404, detail="Transaction not found")

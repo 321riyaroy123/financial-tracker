@@ -5,10 +5,12 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.db.session import get_db
 from app.models.account import Account
 from app.models.recurring_payment import RecurringPayment
+from app.models.recurring_payment_record import RecurringPaymentRecord
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.recurring_payment import (
@@ -199,7 +201,6 @@ def delete_recurring_payment(
     db.delete(payment)
     db.commit()
 
-
 @router.post(
     "/{payment_id}/pay",
     response_model=PaymentResult
@@ -221,12 +222,21 @@ def record_payment(
             detail="Recurring payment not found"
         )
 
+    # 1. Check whether the requested billing cycle is current.
+    if data.expected_payment_date != payment.next_payment_date:
+        raise HTTPException(
+            status_code=409,
+            detail="This billing cycle has already been processed or changed"
+        )
+
+    # 2. Check whether the payment is active.
     if payment.status != "active":
         raise HTTPException(
             status_code=400,
             detail="Only active recurring payments can be paid"
         )
 
+    # 3. Check whether the payment is due.
     if payment.next_payment_date > data.paid_date:
         raise HTTPException(
             status_code=400,
@@ -244,6 +254,7 @@ def record_payment(
             detail="Account not found"
         )
 
+    # Create the expense transaction.
     transaction = Transaction(
         user_id=current_user.id,
         account_id=account.id,
@@ -254,15 +265,39 @@ def record_payment(
         transaction_date=data.paid_date
     )
 
+    db.add(transaction)
+
+    # Obtain the transaction ID before creating payment history.
+    db.flush()
+
+    # Record the completed billing cycle.
+    payment_record = RecurringPaymentRecord(
+        recurring_payment_id=payment.id,
+        billing_date=data.expected_payment_date,
+        paid_date=data.paid_date,
+        amount=payment.amount,
+        transaction_id=transaction.id
+    )
+
+    db.add(payment_record)
+
+    # Update account and recurring payment.
     account.balance -= payment.amount
 
     payment.next_payment_date = advance_payment_date(
-        payment.next_payment_date,
+        data.expected_payment_date,
         payment.frequency
     )
 
-    db.add(transaction)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="This billing cycle has already been recorded"
+        )
+
     db.refresh(payment)
     db.refresh(transaction)
 

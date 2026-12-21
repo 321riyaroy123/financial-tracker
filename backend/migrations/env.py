@@ -7,7 +7,14 @@ from sqlalchemy import engine_from_config, pool
 from dotenv import load_dotenv
 
 from app.db.session import Base, engine
-from app.models import User, Account, Transaction, Budget, RecurringPayment
+from app.models import (
+    User,
+    Account,
+    Transaction,
+    Budget,
+    RecurringPayment,
+    RecurringPaymentRecord,
+)
 
 load_dotenv()
 

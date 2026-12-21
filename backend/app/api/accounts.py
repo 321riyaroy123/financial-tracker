@@ -1,10 +1,13 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.db.session import get_db
 from app.models.account import Account
 from app.models.user import User
+from app.models.transaction import Transaction
+from app.models.recurring_payment import RecurringPayment
 from app.schemas.account import AccountCreate, AccountResponse
 from app.api.deps import get_current_user
 
@@ -73,5 +76,26 @@ def delete_account(
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
 
-    db.delete(account)
-    db.commit()
+    has_transactions = db.query(Transaction.id).filter(
+        Transaction.account_id == account_id
+    ).first()
+
+    has_recurring_payments = db.query(RecurringPayment.id).filter(
+        RecurringPayment.account_id == account_id
+    ).first()
+
+    if has_transactions or has_recurring_payments:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete an account with linked transactions or recurring payments."
+        )
+
+    try:
+        db.delete(account)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete this account because it has linked records."
+        )

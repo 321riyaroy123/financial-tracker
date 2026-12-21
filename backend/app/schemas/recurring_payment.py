@@ -43,10 +43,9 @@ class RecurringPaymentResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-
 class PaymentRecord(BaseModel):
+    expected_payment_date: date
     paid_date: date = Field(default_factory=date.today)
-
 
 class PaymentResult(BaseModel):
     recurring_payment: RecurringPaymentResponse

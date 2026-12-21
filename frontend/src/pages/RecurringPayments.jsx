@@ -231,6 +231,7 @@ export default function RecurringPayments() {
 
     try {
       await api.post(`/recurring-payments/${payment.id}/pay`, {
+        expected_payment_date: payment.next_payment_date,
         paid_date: today(),
       });
       await fetchData();

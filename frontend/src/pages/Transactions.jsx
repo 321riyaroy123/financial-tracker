@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import {
   Plus, Search, Pencil, Trash2, X,
   ArrowDownLeft, ArrowUpRight, RefreshCw
@@ -23,6 +23,8 @@ const initialForm = {
   transaction_date: new Date().toISOString().slice(0, 10),
 };
 
+const PAGE_SIZE = 50;
+
 export default function Transactions() {
   const [transactions, setTransactions] = useState([]);
   const [accounts, setAccounts] = useState([]);
@@ -34,26 +36,77 @@ export default function Transactions() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(initialForm);
   const [saving, setSaving] = useState(false);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [isFetching, setIsFetching] = useState(false);
 
-  async function fetchData() {
+  const requestIdRef = useRef(0);
+  const firstFilterEffect = useRef(true);
+
+  const fetchData = useCallback(async (requestedPage, requestedType, requestedSearch) => {
+    const requestId = ++requestIdRef.current;
+
     try {
-      setError("");
-      const [transactionRes, accountRes] = await Promise.all([
-        api.get("/transactions/"),
-        api.get("/accounts/"),
-      ]);
-      setTransactions(transactionRes.data);
-      setAccounts(accountRes.data);
-    } catch (err) {
-      setError(err.response?.data?.detail || "Unable to load transactions.");
-    } finally {
-      setLoading(false);
-    }
-  }
+        setError("");
+        setIsFetching(true);
 
+        const params = {
+        skip: (requestedPage - 1) * PAGE_SIZE,
+        limit: PAGE_SIZE + 1,
+        };
+
+        if (requestedType !== "all") {
+        params.transaction_type = requestedType;
+        }
+
+        if (requestedSearch.trim()) {
+        params.search = requestedSearch.trim();
+        }
+
+        const [transactionRes, accountRes] = await Promise.all([
+        api.get("/transactions/", { params }),
+        api.get("/accounts/"),
+        ]);
+
+        // Ignore responses from outdated requests.
+        if (requestId !== requestIdRef.current) return;
+
+        const results = transactionRes.data;
+
+        setTransactions(results.slice(0, PAGE_SIZE));
+        setHasNext(results.length > PAGE_SIZE);
+        setAccounts(accountRes.data);
+        setPage(requestedPage);
+    } catch (err) {
+        if (requestId === requestIdRef.current) {
+        setError(err.response?.data?.detail || "Unable to load transactions.");
+        }
+    } finally {
+        if (requestId === requestIdRef.current) {
+        setLoading(false);
+        setIsFetching(false);
+        }
+    }
+    }, []);
+
+  // Initial data fetch.
   useEffect(() => {
-    fetchData();
-  }, []);
+    fetchData(1, "all", "");
+  }, [fetchData]);
+
+  // Debounce search and type-filter changes.
+  useEffect(() => {
+    if (firstFilterEffect.current) {
+        firstFilterEffect.current = false;
+        return;
+    }
+
+    const timeoutId = setTimeout(() => {
+        fetchData(1, typeFilter, search);
+    }, 300);
+
+    return () => clearTimeout(timeoutId);
+  }, [search, typeFilter, fetchData]);
 
   function openCreateModal() {
     setEditing(null);
@@ -100,7 +153,7 @@ export default function Transactions() {
       }
 
       setModalOpen(false);
-      await fetchData();
+      await fetchData(page, typeFilter, search);
     } catch (err) {
       setError(err.response?.data?.detail || "Unable to save transaction.");
     } finally {
@@ -117,7 +170,7 @@ export default function Transactions() {
 
     try {
       await api.delete(`/transactions/${transaction.id}`);
-      await fetchData();
+      await fetchData(page, typeFilter, search);
     } catch (err) {
       setError(err.response?.data?.detail || "Unable to delete transaction.");
     }
@@ -139,11 +192,11 @@ export default function Transactions() {
     return matchesType && searchText.includes(search.toLowerCase());
   });
 
-  const totalIncome = filteredTransactions
+  const totalIncome = transactions
     .filter((t) => t.transaction_type === "income")
     .reduce((sum, t) => sum + Number(t.amount), 0);
 
-  const totalExpenses = filteredTransactions
+  const totalExpenses = transactions
     .filter((t) => t.transaction_type === "expense")
     .reduce((sum, t) => sum + Number(t.amount), 0);
 
@@ -228,7 +281,7 @@ export default function Transactions() {
             </select>
 
             <button
-              onClick={fetchData}
+              onClick={() => fetchData(page, typeFilter, search)}
               className="p-3 border border-gray-200 rounded-xl text-gray-500 hover:bg-gray-50"
               title="Refresh"
             >
@@ -249,7 +302,7 @@ export default function Transactions() {
               </tr>
             </thead>
             <tbody>
-              {filteredTransactions.map((transaction) => {
+              {transactions.map((transaction) => {
                 const isIncome = transaction.transaction_type === "income";
                 const account = accounts.find(
                   (a) => a.id === transaction.account_id
@@ -325,12 +378,35 @@ export default function Transactions() {
             </tbody>
           </table>
 
-          {filteredTransactions.length === 0 && (
+          {transactions.length === 0 && (
             <p className="text-center text-sm text-gray-400 py-12">
               No matching transactions found.
             </p>
           )}
         </div>
+        <div className="flex items-center justify-between border-t border-gray-100 pt-5 mt-4">
+            <p className="text-sm text-gray-500">
+                Page {page}
+            </p>
+
+            <div className="flex gap-2">
+                <button
+                onClick={() => fetchData(page - 1, typeFilter, search)}
+                disabled={page === 1 || loading}
+                className="px-4 py-2 text-sm border border-gray-200 rounded-xl disabled:opacity-40 hover:bg-gray-50"
+                >
+                Previous
+                </button>
+
+                <button
+                onClick={() => fetchData(page + 1, typeFilter, search)}
+                disabled={!hasNext || loading}
+                className="px-4 py-2 text-sm border border-gray-200 rounded-xl disabled:opacity-40 hover:bg-gray-50"
+                >
+                Next
+                </button>
+            </div>
+            </div>
       </section>
 
       {modalOpen && (
