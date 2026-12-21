@@ -2,7 +2,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.db.session import Base
 from app.models import User, Account, Transaction
 
 from app.api.auth import router as auth_router

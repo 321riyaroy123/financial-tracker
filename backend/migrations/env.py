@@ -19,7 +19,7 @@ if config.config_file_name is not None:
 # Use the same database connection as the application.
 config.set_main_option(
     "sqlalchemy.url",
-    str(engine.url).replace("%", "%%")
+    engine.url.render_as_string(hide_password=False).replace("%", "%%")
 )
 
 target_metadata = Base.metadata
