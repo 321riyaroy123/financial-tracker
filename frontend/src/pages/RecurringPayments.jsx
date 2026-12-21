@@ -1,0 +1,660 @@
+
+import { useEffect, useState } from "react";
+import {
+  Plus,
+  RefreshCw,
+  Pencil,
+  Trash2,
+  X,
+  CalendarClock,
+  CreditCard,
+  Pause,
+  Play,
+  CheckCircle2,
+} from "lucide-react";
+import api from "../services/api";
+
+const today = () => {
+  const date = new Date();
+  const offset = date.getTimezoneOffset();
+  return new Date(date.getTime() - offset * 60000)
+    .toISOString()
+    .slice(0, 10);
+};
+
+const initialForm = {
+  name: "",
+  account_id: "",
+  amount: "",
+  category: "",
+  description: "",
+  frequency: "monthly",
+  next_payment_date: today(),
+  status: "active",
+};
+
+const formatCurrency = (amount) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(amount || 0));
+
+const formatDate = (value) =>
+  new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+const frequencyLabel = {
+  weekly: "Weekly",
+  monthly: "Monthly",
+  yearly: "Yearly",
+};
+
+const getErrorMessage = (err, fallback) => {
+  const detail = err.response?.data?.detail;
+
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        const field = item.loc?.slice(1).join(".");
+        return `${field ? `${field}: ` : ""}${item.msg}`;
+      })
+      .join(" | ");
+  }
+
+  if (typeof detail === "string") return detail;
+
+  return fallback;
+};
+
+export default function RecurringPayments() {
+  const [payments, setPayments] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [showModal, setShowModal] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(null);
+  const [form, setForm] = useState(initialForm);
+  const [saving, setSaving] = useState(false);
+  const [payingId, setPayingId] = useState(null);
+  const [filter, setFilter] = useState("all");
+
+  const fetchData = async () => {
+    try {
+      setError("");
+      const [paymentResponse, accountResponse] = await Promise.all([
+        api.get("/recurring-payments/"),
+        api.get("/accounts/"),
+      ]);
+
+      setPayments(paymentResponse.data);
+      setAccounts(accountResponse.data);
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not load recurring payments.")
+    );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const accountName = (id) =>
+    accounts.find((account) => account.id === id)?.name || "Unknown account";
+
+  const activePayments = payments.filter(
+    (payment) => payment.status === "active"
+  );
+
+  const monthlyEquivalent = activePayments.reduce((total, payment) => {
+    const amount = Number(payment.amount || 0);
+
+    if (payment.frequency === "weekly") return total + amount * 52 / 12;
+    if (payment.frequency === "yearly") return total + amount / 12;
+    return total + amount;
+  }, 0);
+
+  const visiblePayments = payments.filter((payment) =>
+    filter === "all" ? true : payment.status === filter
+  );
+
+  const openCreateModal = () => {
+    setEditingPayment(null);
+    setForm({
+      ...initialForm,
+      account_id: accounts[0]?.id ? String(accounts[0].id) : "",
+    });
+    setError("");
+    setShowModal(true);
+  };
+
+  const openEditModal = (payment) => {
+    setEditingPayment(payment);
+    setForm({
+      name: payment.name,
+      account_id: String(payment.account_id),
+      amount: String(payment.amount),
+      category: payment.category,
+      description: payment.description || "",
+      frequency: payment.frequency,
+      next_payment_date: payment.next_payment_date,
+      status: payment.status,
+    });
+    setError("");
+    setShowModal(true);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+
+    const payload = {
+      ...form,
+      account_id: Number(form.account_id),
+      amount: form.amount,
+      category: form.category.trim(),
+    };
+
+    try {
+      if (editingPayment) {
+        await api.put(
+          `/recurring-payments/${editingPayment.id}`,
+          payload
+        );
+      } else {
+        await api.post("/recurring-payments/", payload);
+      }
+
+      setShowModal(false);
+      setEditingPayment(null);
+      setForm(initialForm);
+      await fetchData();
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not save recurring payment."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleStatusChange = async (payment, status) => {
+    try {
+        setError("");
+
+        await api.put(`/recurring-payments/${payment.id}`, {
+        name: payment.name,
+        account_id: payment.account_id,
+        amount: String(payment.amount),
+        category: payment.category,
+        description: payment.description || "",
+        frequency: payment.frequency,
+        next_payment_date: payment.next_payment_date,
+        status: status,
+        });
+
+        await fetchData();
+    } catch (err) {
+        setError(
+        getErrorMessage(err, "Could not update payment status.")
+        );
+    }
+    };
+
+  const handleDelete = async (payment) => {
+    if (!window.confirm(`Delete "${payment.name}"?`)) return;
+
+    try {
+      setError("");
+      await api.delete(`/recurring-payments/${payment.id}`);
+      await fetchData();
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not delete this payment."));
+    }
+  };
+
+  const handlePay = async (payment) => {
+    if (
+      !window.confirm(
+        `Record the ${formatCurrency(payment.amount)} payment for "${payment.name}"? This will create an expense transaction and update the account balance.`
+      )
+    ) {
+      return;
+    }
+
+    setPayingId(payment.id);
+    setError("");
+
+    try {
+      await api.post(`/recurring-payments/${payment.id}/pay`, {
+        paid_date: today(),
+      });
+      await fetchData();
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not record this payment."));
+    } finally {
+      setPayingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium text-violet-500">
+            Stay ahead of your bills
+          </p>
+          <h1 className="mt-1 text-3xl font-bold text-slate-800">
+            Recurring payments
+          </h1>
+          <p className="mt-2 text-slate-500">
+            Keep subscriptions and regular expenses organised.
+          </p>
+        </div>
+
+        <button
+          onClick={openCreateModal}
+          disabled={accounts.length === 0}
+          className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white shadow-sm hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Plus size={18} />
+          Add payment
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {accounts.length === 0 && !loading && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Create an account first. Every recurring payment must be linked to an account.
+        </div>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-2xl border border-violet-100 bg-white p-5">
+          <CalendarClock className="text-violet-500" size={22} />
+          <p className="mt-4 text-sm text-slate-500">
+            Active recurring payments
+          </p>
+          <p className="mt-1 text-2xl font-bold text-slate-800">
+            {activePayments.length}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-violet-100 bg-white p-5">
+          <CreditCard className="text-emerald-500" size={22} />
+          <p className="mt-4 text-sm text-slate-500">
+            Estimated monthly commitments
+          </p>
+          <p className="mt-1 text-2xl font-bold text-slate-800">
+            {formatCurrency(monthlyEquivalent)}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Weekly and yearly payments converted to monthly estimates.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-800">
+            Your payments
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Manage your upcoming financial commitments.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-400"
+          >
+            <option value="all">All payments</option>
+            <option value="active">Active</option>
+            <option value="paused">Paused</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+
+          <button
+            onClick={fetchData}
+            className="rounded-lg p-2 text-slate-500 hover:bg-violet-50 hover:text-violet-700"
+            title="Refresh"
+          >
+            <RefreshCw size={17} />
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="rounded-2xl border border-violet-100 bg-white p-10 text-center text-slate-500">
+          Loading recurring payments...
+        </div>
+      ) : visiblePayments.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-violet-200 bg-white p-12 text-center">
+          <CalendarClock
+            className="mx-auto text-violet-400"
+            size={36}
+          />
+          <h3 className="mt-4 font-semibold text-slate-800">
+            No payments found
+          </h3>
+          <p className="mt-2 text-sm text-slate-500">
+            Add a recurring payment to start tracking your commitments.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {visiblePayments.map((payment) => {
+            const isDue = payment.next_payment_date <= today();
+            const isActive = payment.status === "active";
+
+            return (
+              <div
+                key={payment.id}
+                className="rounded-2xl border border-violet-100 bg-white p-5 shadow-sm"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="flex items-start gap-4">
+                    <div className="rounded-xl bg-violet-50 p-3 text-violet-600">
+                      <CreditCard size={22} />
+                    </div>
+
+                    <div>
+                      <h3 className="font-semibold text-slate-800">
+                        {payment.name}
+                      </h3>
+                      <p className="mt-1 text-sm capitalize text-slate-500">
+                        {payment.category} ·{" "}
+                        {frequencyLabel[payment.frequency] || payment.frequency}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {accountName(payment.account_id)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right">
+                    <p className="text-xl font-bold text-slate-800">
+                      {formatCurrency(payment.amount)}
+                    </p>
+                    <span
+                      className={`mt-1 inline-block rounded-full px-3 py-1 text-xs font-medium ${
+                        payment.status === "active"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : payment.status === "paused"
+                          ? "bg-amber-50 text-amber-700"
+                          : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {payment.status}
+                    </span>
+                  </div>
+                </div>
+
+                {payment.description && (
+                  <p className="mt-4 text-sm text-slate-500">
+                    {payment.description}
+                  </p>
+                )}
+
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                  <div>
+                    <p className="text-xs text-slate-400">
+                      Next payment
+                    </p>
+                    <p className={`mt-1 text-sm font-semibold ${
+                      isDue && isActive
+                        ? "text-amber-600"
+                        : "text-slate-700"
+                    }`}>
+                      {formatDate(payment.next_payment_date)}
+                      {isDue && isActive ? " · Due" : ""}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isActive && (
+                      <button
+                        onClick={() => handlePay(payment)}
+                        disabled={!isDue || payingId === payment.id}
+                        className="flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-sm font-medium text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        title={!isDue ? "This payment is not due yet" : "Record payment"}
+                      >
+                        <CheckCircle2 size={15} />
+                        {payingId === payment.id ? "Recording..." : "Record payment"}
+                      </button>
+                    )}
+
+                    {payment.status === "active" ? (
+                      <button
+                        onClick={() => handleStatusChange(payment, "paused")}
+                        className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+                      >
+                        <Pause size={14} />
+                        Pause
+                      </button>
+                    ) : payment.status === "paused" ? (
+                      <button
+                        onClick={() => handleStatusChange(payment, "active")}
+                        className="flex items-center gap-1 rounded-lg border border-emerald-200 px-3 py-2 text-sm text-emerald-700 hover:bg-emerald-50"
+                      >
+                        <Play size={14} />
+                        Resume
+                      </button>
+                    ) : null}
+
+                    <button
+                      onClick={() => openEditModal(payment)}
+                      title="Edit payment"
+                      className="rounded-lg p-2 text-slate-400 hover:bg-violet-50 hover:text-violet-700"
+                    >
+                      <Pencil size={16} />
+                    </button>
+
+                    <button
+                      onClick={() => handleDelete(payment)}
+                      title="Delete payment"
+                      className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {showModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/40 p-4">
+          <div className="my-6 w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-6 flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-bold text-slate-800">
+                  {editingPayment ? "Edit payment" : "Add recurring payment"}
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Set up a subscription or regular expense.
+                </p>
+              </div>
+
+              <button
+                onClick={() => setShowModal(false)}
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  Payment name
+                </label>
+                <input
+                  required
+                  value={form.name}
+                  onChange={(e) =>
+                    setForm({ ...form, name: e.target.value })
+                  }
+                  placeholder="e.g. Netflix, Internet bill, Rent"
+                  className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-violet-400"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">
+                    Amount (₹)
+                  </label>
+                  <input
+                    required
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={form.amount}
+                    onChange={(e) =>
+                      setForm({ ...form, amount: e.target.value })
+                    }
+                    placeholder="999"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-violet-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">
+                    Category
+                  </label>
+                  <input
+                    required
+                    value={form.category}
+                    onChange={(e) =>
+                      setForm({ ...form, category: e.target.value })
+                    }
+                    placeholder="Entertainment"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-violet-400"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  Linked account
+                </label>
+                <select
+                  required
+                  value={form.account_id}
+                  onChange={(e) =>
+                    setForm({ ...form, account_id: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400"
+                >
+                  <option value="">Select an account</option>
+                  {accounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">
+                    Billing frequency
+                  </label>
+                  <select
+                    value={form.frequency}
+                    onChange={(e) =>
+                      setForm({ ...form, frequency: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400"
+                  >
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="yearly">Yearly</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">
+                    Next payment date
+                  </label>
+                  <input
+                    required
+                    type="date"
+                    value={form.next_payment_date}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        next_payment_date: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-violet-400"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  Description (optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={form.description}
+                  onChange={(e) =>
+                    setForm({ ...form, description: e.target.value })
+                  }
+                  placeholder="Add any useful details..."
+                  className="w-full resize-none rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-violet-400"
+                />
+              </div>
+
+              {editingPayment && (
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">
+                    Status
+                  </label>
+                  <select
+                    value={form.status}
+                    onChange={(e) =>
+                      setForm({ ...form, status: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400"
+                  >
+                    <option value="active">Active</option>
+                    <option value="paused">Paused</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full rounded-xl bg-violet-600 py-3 font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
+              >
+                {saving
+                  ? "Saving..."
+                  : editingPayment
+                  ? "Save changes"
+                  : "Create payment"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

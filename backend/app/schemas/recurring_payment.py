@@ -1,0 +1,53 @@
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, Field, ConfigDict
+
+
+class RecurringPaymentCreate(BaseModel):
+    account_id: int
+    name: str = Field(min_length=2, max_length=100)
+    amount: Decimal = Field(
+        gt=0, max_digits=14, decimal_places=2
+    )
+    category: str = Field(min_length=2, max_length=50)
+    description: str | None = Field(default=None, max_length=255)
+    frequency: Literal["weekly", "monthly", "yearly"]
+    next_payment_date: date
+
+
+class RecurringPaymentUpdate(BaseModel):
+    account_id: int
+    name: str = Field(min_length=2, max_length=100)
+    amount: Decimal = Field(
+        gt=0, max_digits=14, decimal_places=2
+    )
+    category: str = Field(min_length=2, max_length=50)
+    description: str | None = Field(default=None, max_length=255)
+    frequency: Literal["weekly", "monthly", "yearly"]
+    next_payment_date: date
+    status: Literal["active", "paused", "cancelled"]
+
+
+class RecurringPaymentResponse(BaseModel):
+    id: int
+    account_id: int
+    name: str
+    amount: Decimal
+    category: str
+    description: str | None
+    frequency: str
+    next_payment_date: date
+    status: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PaymentRecord(BaseModel):
+    paid_date: date = Field(default_factory=date.today)
+
+
+class PaymentResult(BaseModel):
+    recurring_payment: RecurringPaymentResponse
+    transaction_id: int
