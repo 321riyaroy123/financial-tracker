@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Plus,
   X,
@@ -43,7 +43,8 @@ export default function Budgets() {
   const [form, setForm] = useState(initialForm);
   const [saving, setSaving] = useState(false);
 
-  const fetchBudgets = async () => {
+  const fetchBudgets = useCallback(async () => {
+    await Promise.resolve();
     try {
       setError("");
       const response = await api.get("/budgets/", {
@@ -55,12 +56,11 @@ export default function Budgets() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [month, year]);
 
   useEffect(() => {
-    setLoading(true);
-    fetchBudgets();
-  }, [month, year]);
+    void fetchBudgets();
+  }, [fetchBudgets]);
 
   const totalBudget = budgets.reduce(
     (sum, budget) => sum + Number(budget.amount || 0),
@@ -181,7 +181,7 @@ export default function Budgets() {
 
         <select
           value={month}
-          onChange={(e) => setMonth(Number(e.target.value))}
+          onChange={(e) => { setLoading(true); setMonth(Number(e.target.value)); }}
           className="rounded-xl border border-border bg-card px-3 py-2 text-sm outline-hidden focus:border-primary/25"
         >
           {monthNames.map((name, index) => (
@@ -193,7 +193,7 @@ export default function Budgets() {
 
         <select
           value={year}
-          onChange={(e) => setYear(Number(e.target.value))}
+          onChange={(e) => { setLoading(true); setYear(Number(e.target.value)); }}
           className="rounded-xl border border-border bg-card px-3 py-2 text-sm outline-hidden focus:border-primary/25"
         >
           {[currentDate.getFullYear() - 1, currentDate.getFullYear(),

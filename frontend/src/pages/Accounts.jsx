@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Plus,
   Wallet,
@@ -43,7 +43,8 @@ export default function Accounts() {
   const [accountToDelete, setAccountToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  const fetchAccounts = async () => {
+  const fetchAccounts = useCallback(async () => {
+    await Promise.resolve();
     try {
       setError("");
       const response = await api.get("/accounts/");
@@ -53,11 +54,11 @@ export default function Accounts() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchAccounts();
-  }, []);
+    void fetchAccounts();
+  }, [fetchAccounts]);
 
   const totalBalance = accounts.reduce(
     (total, account) => total + Number(account.balance || 0),

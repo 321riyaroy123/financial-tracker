@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Wallet,
   TrendingUp,
@@ -59,7 +59,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  async function fetchDashboard() {
+  const fetchDashboard = useCallback(async () => {
+    await Promise.resolve();
     try {
       setError("");
       const response = await api.get("/dashboard/overview");
@@ -71,11 +72,11 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    fetchDashboard();
-  }, []);
+    void fetchDashboard();
+  }, [fetchDashboard]);
 
   if (loading) {
     return (

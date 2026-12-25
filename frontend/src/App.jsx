@@ -19,17 +19,6 @@ import RecurringPayments from "./pages/RecurringPayments";
 import FinancialCalendar from "./pages/FinancialCalendar";
 import Register from "./pages/Register";
 
-function Placeholder({ title }) {
-  return (
-    <div className="bg-white rounded-2xl p-8 border border-gray-100">
-      <h1 className="text-2xl font-bold text-[#392B4B]">{title}</h1>
-      <p className="text-gray-500 mt-2">
-        This section is coming soon.
-      </p>
-    </div>
-  );
-}
-
 function ApplicationRoutes() {
   const { token, loadUser } = useAuth();
 
@@ -37,7 +26,7 @@ function ApplicationRoutes() {
     if (token) {
       loadUser();
     }
-  }, []);
+  }, [token, loadUser]);
 
   return (
     <Routes>

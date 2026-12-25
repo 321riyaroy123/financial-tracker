@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -27,7 +27,7 @@ const dateKey = (year, month, day) =>
   `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
 export default function FinancialCalendar() {
-  const today = new Date();
+  const [today] = useState(() => new Date());
 
   const [displayDate, setDisplayDate] = useState(
     new Date(today.getFullYear(), today.getMonth(), 1)
@@ -44,7 +44,8 @@ export default function FinancialCalendar() {
   const year = displayDate.getFullYear();
   const month = displayDate.getMonth();
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
+    await Promise.resolve();
     try {
       setError("");
 
@@ -67,12 +68,11 @@ export default function FinancialCalendar() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    setLoading(true);
-    fetchData();
-  }, []);
+    void fetchData();
+  }, [fetchData]);
 
   const activePayments = useMemo(
     () => payments.filter((payment) => payment.status === "active"),

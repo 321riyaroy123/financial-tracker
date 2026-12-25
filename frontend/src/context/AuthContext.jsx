@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
 import api from "../services/api";
 
 const AuthContext = createContext(null);
@@ -44,7 +44,7 @@ export function AuthProvider({ children }) {
     setUser(null);
   }
 
-  async function loadUser() {
+  const loadUser = useCallback(async () => {
     if (!token) {
       setLoading(false);
       return;
@@ -60,7 +60,7 @@ export function AuthProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [token]);
 
   return (
     <AuthContext.Provider
@@ -71,6 +71,7 @@ export function AuthProvider({ children }) {
   );
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useAuth() {
   return useContext(AuthContext);
 }

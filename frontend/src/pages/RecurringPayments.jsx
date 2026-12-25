@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Plus,
   RefreshCw,
@@ -96,7 +96,8 @@ export default function RecurringPayments() {
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [reversingRecordId, setReversingRecordId] = useState(null);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
+    await Promise.resolve();
     try {
       setError("");
       const [paymentResponse, accountResponse] = await Promise.all([
@@ -112,11 +113,11 @@ export default function RecurringPayments() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    void fetchData();
+  }, [fetchData]);
 
   const accountName = (id) =>
     accounts.find((account) => account.id === id)?.name || "Unknown account";

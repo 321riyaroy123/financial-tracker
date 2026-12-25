@@ -14,6 +14,9 @@ from app.models import (
     Budget,
     RecurringPayment,
     RecurringPaymentRecord,
+    DailyBudget,
+    DailyBudgetSetting,
+    DailyBudgetNotification,
 )
 
 load_dotenv()
