@@ -177,23 +177,23 @@ export default function FinancialCalendar() {
   });
 
   return (
-    <div className="space-y-8">
+    <div className="clover-page clover-calendar space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-violet-500">
+          <p className="text-sm font-medium text-primary">
             Plan ahead
           </p>
-          <h1 className="mt-1 text-3xl font-bold text-slate-800">
+          <h1 className="mt-1 text-3xl font-bold text-foreground">
             Financial calendar
           </h1>
-          <p className="mt-2 text-slate-500">
+          <p className="mt-2 text-muted-foreground">
             See when your recurring financial commitments are due.
           </p>
         </div>
 
         <button
           onClick={fetchData}
-          className="flex items-center gap-2 rounded-xl border border-violet-100 bg-white px-4 py-3 text-sm font-medium text-slate-600 hover:bg-violet-50"
+          className="flex items-center gap-2 rounded-xl border border-primary/25 bg-card px-4 py-3 text-sm font-medium text-foreground hover:bg-primary/10"
         >
           <RefreshCw size={16} />
           Refresh
@@ -201,42 +201,42 @@ export default function FinancialCalendar() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </div>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-2xl border border-violet-100 bg-white p-5">
-          <CalendarClock className="text-violet-500" size={22} />
-          <p className="mt-4 text-sm text-slate-500">
+        <div className="rounded-2xl border border-primary/25 bg-card p-5">
+          <CalendarClock className="text-primary" size={22} />
+          <p className="mt-4 text-sm text-muted-foreground">
             Scheduled payments this month
           </p>
-          <p className="mt-1 text-2xl font-bold text-slate-800">
+          <p className="mt-1 text-2xl font-bold text-foreground">
             {monthPayments.length}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-violet-100 bg-white p-5">
-          <Wallet className="text-emerald-500" size={22} />
-          <p className="mt-4 text-sm text-slate-500">
+        <div className="rounded-2xl border border-primary/25 bg-card p-5">
+          <Wallet className="text-sage" size={22} />
+          <p className="mt-4 text-sm text-muted-foreground">
             Listed monthly commitments
           </p>
-          <p className="mt-1 text-2xl font-bold text-slate-800">
+          <p className="mt-1 text-2xl font-bold text-foreground">
             {formatCurrency(monthlyCommitments)}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-muted-foreground">
             Based on each payment's next scheduled occurrence.
           </p>
         </div>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <div className="rounded-2xl border border-violet-100 bg-white p-5">
+        <div className="rounded-2xl border border-primary/25 bg-card p-5">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <CalendarDays className="text-violet-500" size={21} />
-              <h2 className="text-lg font-semibold text-slate-800">
+              <CalendarDays className="text-primary" size={21} />
+              <h2 className="text-lg font-semibold text-foreground">
                 {displayDate.toLocaleDateString("en-IN", {
                   month: "long",
                   year: "numeric",
@@ -247,19 +247,19 @@ export default function FinancialCalendar() {
             <div className="flex items-center gap-2">
               <button
                 onClick={goToToday}
-                className="rounded-lg px-3 py-2 text-sm text-violet-600 hover:bg-violet-50"
+                className="rounded-lg px-3 py-2 text-sm text-primary hover:bg-primary/10"
               >
                 Today
               </button>
               <button
                 onClick={() => changeMonth(-1)}
-                className="rounded-lg p-2 text-slate-500 hover:bg-violet-50"
+                className="rounded-lg p-2 text-muted-foreground hover:bg-primary/10"
               >
                 <ChevronLeft size={19} />
               </button>
               <button
                 onClick={() => changeMonth(1)}
-                className="rounded-lg p-2 text-slate-500 hover:bg-violet-50"
+                className="rounded-lg p-2 text-muted-foreground hover:bg-primary/10"
               >
                 <ChevronRight size={19} />
               </button>
@@ -271,7 +271,7 @@ export default function FinancialCalendar() {
               (day) => (
                 <div
                   key={day}
-                  className="py-2 text-xs font-semibold text-slate-400"
+                  className="py-2 text-xs font-semibold text-muted-foreground"
                 >
                   {day}
                 </div>
@@ -294,23 +294,23 @@ export default function FinancialCalendar() {
                   onClick={() => setSelectedDate(key)}
                   className={`relative flex min-h-12 flex-col items-center justify-center rounded-xl text-sm transition ${
                     selected
-                      ? "bg-violet-600 font-semibold text-white"
+                      ? "bg-primary font-semibold text-primary-foreground"
                       : isToday(day)
-                      ? "bg-violet-50 font-semibold text-violet-700"
-                      : "text-slate-700 hover:bg-violet-50"
+                      ? "bg-primary/10 font-semibold text-primary"
+                      : "text-foreground hover:bg-primary/10"
                   }`}
                 >
                   {day}
                   <div className="mt-1 flex gap-1">
                     {hasPayments && (
                         <span className={`h-1.5 w-1.5 rounded-full ${
-                        selected ? "bg-white" : "bg-violet-500"
+                        selected ? "bg-card" : "bg-primary"
                         }`} />
                     )}
 
                     {hasTransactions && (
                         <span className={`h-1.5 w-1.5 rounded-full ${
-                        selected ? "bg-white" : "bg-emerald-500"
+                        selected ? "bg-card" : "bg-sage"
                         }`} />
                     )}
                     </div>
@@ -319,35 +319,35 @@ export default function FinancialCalendar() {
             })}
           </div>
 
-          <div className="mt-5 flex flex-wrap gap-5 text-xs text-slate-500">
+          <div className="mt-5 flex flex-wrap gap-5 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-violet-500" />
+                <span className="h-2 w-2 rounded-full bg-primary" />
                 Recurring payments
             </div>
 
             <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="h-2 w-2 rounded-full bg-sage" />
                 Transactions
             </div>
            </div>
         </div>
 
-        <div className="rounded-2xl border border-violet-100 bg-white p-5">
-          <h2 className="text-lg font-semibold text-slate-800">
+        <div className="rounded-2xl border border-primary/25 bg-card p-5">
+          <h2 className="text-lg font-semibold text-foreground">
             {selectedDateLabel}
           </h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-muted-foreground">
             Scheduled financial commitments
           </p>
 
           <div className="mt-5 space-y-3">
             {selectedPayments.length === 0 ? (
-              <div className="rounded-xl bg-slate-50 p-6 text-center">
+              <div className="rounded-xl bg-muted p-6 text-center">
                 <CalendarDays
-                  className="mx-auto text-slate-300"
+                  className="mx-auto text-muted-foreground"
                   size={28}
                 />
-                <p className="mt-3 text-sm text-slate-500">
+                <p className="mt-3 text-sm text-muted-foreground">
                   Nothing scheduled for this day.
                 </p>
               </div>
@@ -355,18 +355,18 @@ export default function FinancialCalendar() {
               selectedPayments.map((payment) => (
                 <div
                   key={payment.id}
-                  className="rounded-xl border border-violet-100 p-4"
+                  className="rounded-xl border border-primary/25 p-4"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="font-semibold text-slate-800">
+                      <p className="font-semibold text-foreground">
                         {payment.name}
                       </p>
-                      <p className="mt-1 text-xs capitalize text-slate-500">
+                      <p className="mt-1 text-xs capitalize text-muted-foreground">
                         {payment.category} · {payment.frequency}
                       </p>
                     </div>
-                    <p className="font-semibold text-slate-800">
+                    <p className="font-semibold text-foreground">
                       {formatCurrency(payment.amount)}
                     </p>
                   </div>
@@ -374,13 +374,13 @@ export default function FinancialCalendar() {
               ))
             )}
           </div>
-          <div className="mt-6 border-t border-slate-100 pt-5">
-            <h3 className="font-semibold text-slate-800">
+          <div className="mt-6 border-t border-border pt-5">
+            <h3 className="font-semibold text-foreground">
                 Transactions
             </h3>
 
             {selectedTransactions.length === 0 ? (
-                <p className="mt-3 text-sm text-slate-400">
+                <p className="mt-3 text-sm text-muted-foreground">
                 No transactions recorded on this day.
                 </p>
             ) : (
@@ -388,22 +388,22 @@ export default function FinancialCalendar() {
                 {selectedTransactions.map((transaction) => (
                     <div
                     key={transaction.id}
-                    className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"
+                    className="flex items-center justify-between gap-3 rounded-xl bg-muted p-3"
                     >
                     <div>
-                        <p className="font-medium text-slate-800">
+                        <p className="font-medium text-foreground">
                         {transaction.description || transaction.category}
                         </p>
 
-                        <p className="mt-1 text-xs capitalize text-slate-500">
+                        <p className="mt-1 text-xs capitalize text-muted-foreground">
                         {transaction.category} · {transaction.transaction_type}
                         </p>
                     </div>
 
                     <p className={`whitespace-nowrap font-semibold ${
                         transaction.transaction_type === "income"
-                        ? "text-emerald-600"
-                        : "text-red-500"
+                        ? "text-sage"
+                        : "text-destructive"
                     }`}>
                         {transaction.transaction_type === "income" ? "+" : "-"}
                         {formatCurrency(transaction.amount)}
@@ -416,24 +416,24 @@ export default function FinancialCalendar() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-violet-100 bg-white p-5">
-        <h2 className="text-lg font-semibold text-slate-800">
+      <div className="rounded-2xl border border-primary/25 bg-card p-5">
+        <h2 className="text-lg font-semibold text-foreground">
           Upcoming payments
         </h2>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-muted-foreground">
           Your next scheduled recurring payments.
         </p>
 
         {loading ? (
-          <p className="py-8 text-center text-sm text-slate-500">
+          <p className="py-8 text-center text-sm text-muted-foreground">
             Loading payments...
           </p>
         ) : activePayments.length === 0 ? (
-          <p className="py-8 text-center text-sm text-slate-500">
+          <p className="py-8 text-center text-sm text-muted-foreground">
             No active recurring payments yet.
           </p>
         ) : (
-          <div className="mt-4 divide-y divide-slate-100">
+          <div className="mt-4 divide-y divide-border">
             {[...activePayments]
               .sort((a, b) =>
                 a.next_payment_date.localeCompare(b.next_payment_date)
@@ -445,15 +445,15 @@ export default function FinancialCalendar() {
                   className="flex flex-wrap items-center justify-between gap-3 py-4"
                 >
                   <div>
-                    <p className="font-medium text-slate-800">
+                    <p className="font-medium text-foreground">
                       {payment.name}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {formatDate(payment.next_payment_date)} ·{" "}
                       {payment.frequency}
                     </p>
                   </div>
-                  <p className="font-semibold text-slate-800">
+                  <p className="font-semibold text-foreground">
                     {formatCurrency(payment.amount)}
                   </p>
                 </div>
@@ -463,14 +463,14 @@ export default function FinancialCalendar() {
       </div>
 
       {dashboard && (
-        <div className="rounded-2xl border border-violet-100 bg-violet-50 p-5">
-          <p className="text-sm font-medium text-violet-700">
+        <div className="rounded-2xl border border-primary/25 bg-primary/10 p-5">
+          <p className="text-sm font-medium text-primary">
             Current projected balance
           </p>
-          <p className="mt-2 text-2xl font-bold text-slate-800">
+          <p className="mt-2 text-2xl font-bold text-foreground">
             {formatCurrency(dashboard.projected_balance)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-muted-foreground">
             Based on the dashboard's existing upcoming-commitment calculation,
             not a guaranteed future balance.
           </p>

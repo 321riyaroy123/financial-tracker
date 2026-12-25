@@ -11,6 +11,7 @@ import {
   Pause,
   Play,
   CheckCircle2,
+  RotateCcw,
 } from "lucide-react";
 import api from "../services/api";
 import MultiSelectFilter from "../components/MultiSelectFilter";
@@ -90,6 +91,10 @@ export default function RecurringPayments() {
   const [confirmation, setConfirmation] = useState(null);
   const [confirmationError, setConfirmationError] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [expandedHistoryId, setExpandedHistoryId] = useState(null);
+  const [historyByPayment, setHistoryByPayment] = useState({});
+  const [historyLoadingId, setHistoryLoadingId] = useState(null);
+  const [reversingRecordId, setReversingRecordId] = useState(null);
 
   const fetchData = async () => {
     try {
@@ -242,6 +247,57 @@ export default function RecurringPayments() {
     });
   };
 
+  const toggleHistory = async (payment) => {
+    if (expandedHistoryId === payment.id) {
+      setExpandedHistoryId(null);
+      return;
+    }
+
+    setExpandedHistoryId(payment.id);
+    if (historyByPayment[payment.id]) return;
+
+    setHistoryLoadingId(payment.id);
+    try {
+      const response = await api.get(`/recurring-payments/${payment.id}/history`);
+      setHistoryByPayment((current) => ({
+        ...current,
+        [payment.id]: response.data,
+      }));
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not load payment history."));
+      setExpandedHistoryId(null);
+    } finally {
+      setHistoryLoadingId(null);
+    }
+  };
+
+  const handleUndoPayment = (payment, record) => {
+    setConfirmationError("");
+    setConfirmation({
+      title: "Undo recorded payment?",
+      message: `Undo the ${formatCurrency(record.amount)} payment for ${payment.name} dated ${formatDate(record.billing_date)}? The linked expense transaction will be removed, the account balance restored, and the billing cycle made eligible to record again where it is still the latest cycle.`,
+      confirmLabel: "Undo payment",
+      danger: true,
+      action: async () => {
+        setReversingRecordId(record.id);
+        try {
+          const response = await api.post(
+            `/recurring-payments/${payment.id}/history/${record.id}/reverse`
+          );
+          setHistoryByPayment((current) => ({
+            ...current,
+            [payment.id]: (current[payment.id] || []).map((item) =>
+              item.id === record.id ? response.data : item
+            ),
+          }));
+          await fetchData();
+        } finally {
+          setReversingRecordId(null);
+        }
+      },
+    });
+  };
+
   const handlePay = (payment) => {
     setConfirmationError("");
     setConfirmation({
@@ -256,6 +312,10 @@ export default function RecurringPayments() {
             expected_payment_date: payment.next_payment_date,
             paid_date: today(),
           });
+          setHistoryByPayment((current) => ({
+            ...current,
+            [payment.id]: undefined,
+          }));
           await fetchData();
         } finally {
           setPayingId(null);
@@ -506,8 +566,68 @@ export default function RecurringPayments() {
                         </button>
                       </>
                     )}
+                    <button
+                      onClick={() => toggleHistory(payment)}
+                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+                    >
+                      {expandedHistoryId === payment.id ? "Hide history" : "History"}
+                    </button>
                   </div>
                 </div>
+
+                {expandedHistoryId === payment.id && (
+                  <div className="mt-4 border-t border-slate-100 pt-4">
+                    <h4 className="mb-3 text-sm font-semibold text-slate-700">
+                      Payment history
+                    </h4>
+                    {historyLoadingId === payment.id ? (
+                      <p className="text-sm text-slate-500">Loading history...</p>
+                    ) : (historyByPayment[payment.id] || []).length === 0 ? (
+                      <p className="text-sm text-slate-500">No payments have been recorded yet.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {(historyByPayment[payment.id] || []).map((record) => (
+                          <div
+                            key={record.id}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-3"
+                          >
+                            <div>
+                              <p className="text-sm font-medium text-slate-700">
+                                {formatDate(record.billing_date)} · {formatCurrency(record.amount)}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                Paid {formatDate(record.paid_date)}
+                                {record.reversed_at
+                                  ? ` · Reversed ${new Date(record.reversed_at).toLocaleDateString("en-IN")}`
+                                  : ""}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                                record.status === "recorded"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-slate-200 text-slate-600"
+                              }`}>
+                                {record.status}
+                              </span>
+                              {record.status === "recorded" && (
+                                <button
+                                  onClick={() => handleUndoPayment(payment, record)}
+                                  disabled={reversingRecordId === record.id}
+                                  className="flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                  title="Undo this recorded payment"
+                                >
+                                  <RotateCcw size={13} />
+                                  {reversingRecordId === record.id ? "Undoing..." : "Undo"}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

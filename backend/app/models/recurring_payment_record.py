@@ -1,4 +1,3 @@
-
 from sqlalchemy import (
     Column,
     Integer,
@@ -6,7 +5,9 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
-    UniqueConstraint,
+    String,
+    Index,
+    text,
 )
 from sqlalchemy.sql import func
 
@@ -17,10 +18,13 @@ class RecurringPaymentRecord(Base):
     __tablename__ = "recurring_payment_records"
 
     __table_args__ = (
-        UniqueConstraint(
+        Index(
+            "uq_recurring_payment_billing_cycle_recorded",
             "recurring_payment_id",
             "billing_date",
-            name="uq_recurring_payment_billing_cycle",
+            unique=True,
+            postgresql_where=text("status = 'recorded'"),
+            sqlite_where=text("status = 'recorded'"),
         ),
     )
 
@@ -35,15 +39,25 @@ class RecurringPaymentRecord(Base):
 
     billing_date = Column(Date, nullable=False)
     paid_date = Column(Date, nullable=False)
-
     amount = Column(Numeric(14, 2), nullable=False)
 
+    # Null only after a payment has been reversed and its generated
+    # transaction has been removed from the active transaction ledger.
     transaction_id = Column(
         Integer,
         ForeignKey("transactions.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
         unique=True,
     )
+
+    status = Column(
+        String(20),
+        nullable=False,
+        default="recorded",
+        server_default="recorded",
+    )
+    reversed_at = Column(DateTime(timezone=True), nullable=True)
+    reversal_reason = Column(String(255), nullable=True)
 
     created_at = Column(
         DateTime(timezone=True),

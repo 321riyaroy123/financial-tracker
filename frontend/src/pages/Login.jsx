@@ -1,28 +1,27 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import AuthFrame from "../components/AuthFrame";
 import { useAuth } from "../context/AuthContext";
-import { Clover } from "lucide-react";
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
-
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  async function handleSubmit(event) {
+    event.preventDefault();
     setError("");
     setSubmitting(true);
-
     try {
       await login(email, password);
       navigate("/dashboard");
-    } catch (err) {
+    } catch (requestError) {
       setError(
-        err.response?.data?.detail || "Unable to log in. Please try again."
+        requestError.response?.data?.detail || "Unable to log in. Please try again."
       );
     } finally {
       setSubmitting(false);
@@ -30,82 +29,45 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F5FC] flex items-center justify-center p-6">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-xl shadow-purple-100/50 p-9">
-        <div className="flex items-center gap-2 mb-10">
-          <div className="bg-[#EDE3F8] p-3 rounded-2xl">
-            <Clover size={28} className="text-[#8056A8]" />
-          </div>
-          <span className="text-2xl font-bold text-[#392B4B]">
-            Clover
-          </span>
-        </div>
-
-        <h1 className="text-3xl font-bold text-[#392B4B]">
-          Welcome back!
-        </h1>
-        <p className="text-gray-500 mt-2 mb-8">
-          Let's take a look at your finances.
-        </p>
-
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Email address
-            </label>
+    <AuthFrame>
+      <div className="auth-card">
+        <h1>Welcome back</h1>
+        <p className="auth-card-subtitle">Take a moment to see how your money is growing.</p>
+        <form className="auth-form" onSubmit={handleSubmit}>
+          <div className="auth-field">
+            <label htmlFor="login-email">Email address</label>
             <input
+              id="login-email"
               type="email"
+              autoComplete="email"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-xl border border-gray-200 px-4 py-3 outline-none focus:ring-2 focus:ring-purple-300"
             />
           </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Password
-            </label>
+          <div className="auth-field">
+            <label htmlFor="login-password">Password</label>
             <input
+              id="login-password"
               type="password"
+              autoComplete="current-password"
               required
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"
-              className="w-full rounded-xl border border-gray-200 px-4 py-3 outline-none focus:ring-2 focus:ring-purple-300"
             />
           </div>
-
-          {error && (
-            <p className="text-sm text-red-600 bg-red-50 p-3 rounded-xl">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full bg-[#8056A8] hover:bg-[#704794] disabled:opacity-60 text-white font-semibold py-3 rounded-xl transition"
-          >
+          {error && <p className="auth-error" role="alert">{error}</p>}
+          <button className="action-button action-button-primary" type="submit" disabled={submitting}>
             {submitting ? "Signing in..." : "Sign in"}
+            {!submitting && <ArrowRight size={17} />}
           </button>
         </form>
-
-        <p className="text-center text-sm text-gray-500 mt-7">
-          Don't have an account?{" "}
-          <Link
-            to="/register"
-            className="text-[#8056A8] font-semibold hover:underline"
-          >
-            Create one
-          </Link>
-        </p>
-
-        <p className="text-center text-xs text-gray-400 mt-8">
-          Your money, growing better.
+        <p className="auth-footer">
+          Don’t have an account? <Link to="/register">Create one</Link>
         </p>
       </div>
-    </div>
+    </AuthFrame>
   );
 }

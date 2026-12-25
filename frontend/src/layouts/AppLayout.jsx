@@ -1,16 +1,16 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
+  ArrowLeftRight,
+  CalendarDays,
   Clover,
   LayoutDashboard,
-  ArrowLeftRight,
-  Wallet,
-  Target,
-  Repeat,
-  CalendarDays,
-  Settings,
   LogOut,
+  Repeat,
+  Target,
+  Wallet,
 } from "lucide-react";
-
+import { BotanicalSprig } from "../components/BotanicalSprig";
 import { useAuth } from "../context/AuthContext";
 
 const navigation = [
@@ -25,68 +25,92 @@ const navigation = [
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const navRef = useRef(null);
+  const [indicator, setIndicator] = useState({ top: 0, height: 0, visible: false });
 
-  async function handleLogout() {
+  useEffect(() => {
+    const activeLink = navRef.current?.querySelector('[aria-current="page"]');
+    if (!activeLink) {
+      setIndicator((current) => ({ ...current, visible: false }));
+      return;
+    }
+    setIndicator({ top: activeLink.offsetTop, height: activeLink.offsetHeight, visible: true });
+  }, [pathname]);
+
+  async function handleSignOut() {
     await logout();
     navigate("/login");
   }
 
+  const firstName = user?.name?.trim().split(/\s+/)[0] || "there";
+
   return (
-    <div className="min-h-screen bg-[#F8F7FA] md:flex">
-      <aside className="w-full md:w-64 bg-white border-r border-gray-100 md:min-h-screen p-6">
-        <div className="flex items-center gap-3 mb-10">
-          <div className="bg-[#EDE3F8] p-2.5 rounded-xl">
-            <Clover className="text-[#8056A8]" size={25} />
-          </div>
-          <span className="text-2xl font-bold text-[#392B4B]">
-            Clover
-          </span>
+    <div className="clover-app">
+      <aside className="clover-sidebar">
+        <div className="brand-lockup">
+          <span className="brand-mark"><Clover size={23} strokeWidth={2.2} /></span>
+          <span className="brand-wordmark">Clover<small>money, in balance</small></span>
         </div>
 
-        <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-4">
-          Workspace
-        </p>
-
-        <nav className="space-y-1">
+        <p className="sidebar-caption">Your garden</p>
+        <nav className="nav-list" ref={navRef} aria-label="Main navigation">
+          <div
+            className="nav-indicator"
+            aria-hidden="true"
+            style={{
+              height: `${indicator.height}px`,
+              opacity: indicator.visible ? 1 : 0,
+              transform: `translateY(${indicator.top}px)`,
+            }}
+          />
           {navigation.map(({ name, path, icon: Icon }) => (
             <NavLink
               key={path}
               to={path}
               end={path === "/dashboard"}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition ${
-                  isActive
-                    ? "bg-[#F0E8F8] text-[#8056A8]"
-                    : "text-gray-500 hover:bg-gray-50 hover:text-gray-800"
-                }`
-              }
+              className="nav-link"
+              aria-current={pathname === path ? "page" : undefined}
             >
-              <Icon size={19} />
-              {name}
+              <Icon size={18} strokeWidth={pathname === path ? 2 : 1.8} />
+              <span>{name}</span>
             </NavLink>
           ))}
         </nav>
 
-        <div className="mt-10 pt-6 border-t border-gray-100">
-          <p className="text-sm font-semibold text-gray-800">
-            {user?.name || "Clover user"}
-          </p>
-          <p className="text-xs text-gray-400 mt-1 truncate">
-            {user?.email}
-          </p>
+        <div className="sidebar-art" aria-hidden="true">
+          <BotanicalSprig className="sidebar-sprig" />
+          <p className="sidebar-note">A little care today<br />makes room for tomorrow.</p>
+        </div>
 
+        <div className="sidebar-account">
+          <div className="sidebar-user-copy">
+            <p className="sidebar-user-name">{user?.name || "Clover user"}</p>
+            <p className="sidebar-user-email">{user?.email}</p>
+          </div>
           <button
-            onClick={handleLogout}
-            className="mt-5 flex items-center gap-3 text-sm text-gray-500 hover:text-red-500 transition"
+            type="button"
+            onClick={handleSignOut}
+            className="sign-out-button"
+            aria-label="Sign out"
+            title="Sign out"
           >
             <LogOut size={18} />
-            Sign out
           </button>
         </div>
       </aside>
 
-      <main className="flex-1 min-w-0 p-5 md:p-9">
-        <Outlet />
+      <main className="clover-main">
+        <header className="app-topbar">
+          <div>
+            <p className="topbar-kicker">A little room to grow</p>
+            <p className="topbar-greeting">Good to see you, {firstName}</p>
+          </div>
+          <BotanicalSprig className="topbar-sprig" />
+        </header>
+        <div className="route-stage" key={pathname}>
+          <Outlet />
+        </div>
       </main>
     </div>
   );

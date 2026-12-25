@@ -8,6 +8,7 @@ from sqlalchemy import or_
 from app.db.session import get_db
 from app.models.account import Account
 from app.models.transaction import Transaction
+from app.models.recurring_payment_record import RecurringPaymentRecord
 from app.models.user import User
 from app.schemas.transaction import (
     TransactionCreate,
@@ -206,6 +207,16 @@ def update_transaction(
     if not transaction:
         raise HTTPException(status_code=404, detail="Transaction not found")
 
+    linked_payment_record = db.query(RecurringPaymentRecord.id).filter(
+        RecurringPaymentRecord.transaction_id == transaction.id,
+        RecurringPaymentRecord.status == "recorded"
+    ).first()
+    if linked_payment_record:
+        raise HTTPException(
+            status_code=409,
+            detail="This transaction belongs to a recorded recurring payment. Reverse the payment from Recurring Payments first."
+        )
+
     old_account = db.query(Account).filter(
         Account.id == transaction.account_id,
         Account.user_id == current_user.id
@@ -280,6 +291,16 @@ def delete_transaction(
 
     if not transaction:
         raise HTTPException(status_code=404, detail="Transaction not found")
+
+    linked_payment_record = db.query(RecurringPaymentRecord.id).filter(
+        RecurringPaymentRecord.transaction_id == transaction.id,
+        RecurringPaymentRecord.status == "recorded"
+    ).first()
+    if linked_payment_record:
+        raise HTTPException(
+            status_code=409,
+            detail="This transaction belongs to a recorded recurring payment. Reverse the payment from Recurring Payments first."
+        )
 
     account = db.query(Account).filter(
         Account.id == transaction.account_id,

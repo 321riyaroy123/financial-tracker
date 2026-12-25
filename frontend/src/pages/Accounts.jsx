@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import api from "../services/api";
+import GardenEmptyState from "../components/GardenEmptyState";
 
 const initialForm = {
   name: "",
@@ -106,12 +107,12 @@ export default function Accounts() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="clover-page clover-accounts-page space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-violet-500">Your finances</p>
-          <h1 className="mt-1 text-3xl font-bold text-slate-800">Accounts</h1>
-          <p className="mt-2 text-slate-500">
+          <p className="text-sm font-medium text-primary">Your finances</p>
+          <h1 className="mt-1 text-3xl font-bold text-foreground">Accounts</h1>
+          <p className="mt-2 text-muted-foreground">
             Keep track of where your money lives.
           </p>
         </div>
@@ -122,7 +123,7 @@ export default function Accounts() {
             setError("");
             setShowModal(true);
           }}
-          className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white shadow-sm transition hover:bg-violet-700"
+          className="flex items-center gap-2 rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90"
         >
           <Plus size={18} />
           Add account
@@ -130,31 +131,31 @@ export default function Accounts() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </div>
       )}
 
-      <div className="rounded-2xl bg-gradient-to-br from-violet-600 to-purple-500 p-6 text-white shadow-sm">
-        <div className="flex items-center gap-2 text-violet-100">
+      <div className="rounded-2xl bg-linear-to-br from-primary to-lavender p-6 text-primary-foreground shadow-sm">
+        <div className="flex items-center gap-2 text-primary-foreground/80">
           <Wallet size={20} />
           <span className="text-sm font-medium">Combined account balance</span>
         </div>
         <p className="mt-4 text-3xl font-bold">
           {formatCurrency(totalBalance)}
         </p>
-        <p className="mt-2 text-sm text-violet-100">
+        <p className="mt-2 text-sm text-primary-foreground/80">
           Across {accounts.length} {accounts.length === 1 ? "account" : "accounts"}
         </p>
       </div>
 
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-slate-800">
+        <h2 className="text-lg font-semibold text-foreground">
           All accounts
         </h2>
         <button
           onClick={fetchAccounts}
-          className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-violet-50 hover:text-violet-700"
+          className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-primary/10 hover:text-primary"
         >
           <RefreshCw size={15} />
           Refresh
@@ -162,19 +163,11 @@ export default function Accounts() {
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-violet-100 bg-white p-10 text-center text-slate-500">
+        <div className="rounded-2xl border border-primary/25 bg-card p-10 text-center text-muted-foreground">
           Loading accounts...
         </div>
       ) : accounts.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-violet-200 bg-white p-12 text-center">
-          <Wallet className="mx-auto text-violet-400" size={36} />
-          <h3 className="mt-4 font-semibold text-slate-800">
-            No accounts yet
-          </h3>
-          <p className="mt-2 text-sm text-slate-500">
-            Add your first account to start tracking your money.
-          </p>
-        </div>
+        <GardenEmptyState icon={Wallet} title="No accounts yet" description="Add your first account to start tracking your money." />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {accounts.map((account) => {
@@ -184,30 +177,30 @@ export default function Accounts() {
             return (
               <div
                 key={account.id}
-                className="rounded-2xl border border-violet-100 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                className="rounded-2xl border border-primary/25 bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
               >
                 <div className="flex items-start justify-between">
-                  <div className="rounded-xl bg-violet-50 p-3 text-violet-600">
+                  <div className="rounded-xl bg-primary/10 p-3 text-primary">
                     <Icon size={22} />
                   </div>
 
                   <button
                     onClick={() => setAccountToDelete(account)}
                     title="Archive account"
-                    className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                    className="rounded-lg p-2 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
                   >
                     <Trash2 size={17} />
                   </button>
                 </div>
 
-                <h3 className="mt-5 font-semibold text-slate-800">
+                <h3 className="mt-5 font-semibold text-foreground">
                   {account.name}
                 </h3>
-                <p className="mt-1 text-xs capitalize text-slate-400">
+                <p className="mt-1 text-xs capitalize text-muted-foreground">
                   {account.account_type?.replaceAll("_", " ")}
                 </p>
 
-                <p className="mt-4 text-2xl font-bold text-slate-800">
+                <p className="mt-4 text-2xl font-bold text-foreground">
                   {formatCurrency(account.balance)}
                 </p>
               </div>
@@ -217,21 +210,21 @@ export default function Accounts() {
       )}
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-border p-4">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-xl">
             <div className="mb-6 flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-bold text-slate-800">
+                <h2 className="text-xl font-bold text-foreground">
                   Add account
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">
+                <p className="mt-1 text-sm text-muted-foreground">
                   Enter your account details.
                 </p>
               </div>
 
               <button
                 onClick={() => setShowModal(false)}
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
+                className="rounded-lg p-2 text-muted-foreground hover:bg-muted"
               >
                 <X size={20} />
               </button>
@@ -239,7 +232,7 @@ export default function Accounts() {
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">
+                <label className="mb-1 block text-sm font-medium text-foreground">
                   Account name
                 </label>
                 <input
@@ -249,12 +242,12 @@ export default function Accounts() {
                     setForm({ ...form, name: e.target.value })
                   }
                   placeholder="e.g. HDFC Savings"
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+                  className="w-full rounded-xl border border-border px-4 py-3 outline-hidden focus:border-primary/25 focus:ring-2 focus:ring-ring/30"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">
+                <label className="mb-1 block text-sm font-medium text-foreground">
                   Account type
                 </label>
                 <select
@@ -262,7 +255,7 @@ export default function Accounts() {
                   onChange={(e) =>
                     setForm({ ...form, account_type: e.target.value })
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-400"
+                  className="w-full rounded-xl border border-border bg-card px-4 py-3 outline-hidden focus:border-primary/25"
                 >
                   <option value="bank">Bank account</option>
                   <option value="savings">Savings</option>
@@ -273,7 +266,7 @@ export default function Accounts() {
               </div>
 
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">
+                <label className="mb-1 block text-sm font-medium text-foreground">
                   Opening balance (₹)
                 </label>
                 <input
@@ -286,14 +279,14 @@ export default function Accounts() {
                     setForm({ ...form, balance: e.target.value })
                   }
                   placeholder="0.00"
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+                  className="w-full rounded-xl border border-border px-4 py-3 outline-hidden focus:border-primary/25 focus:ring-2 focus:ring-ring/30"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full rounded-xl bg-violet-600 py-3 font-semibold text-white transition hover:bg-violet-700 disabled:opacity-60"
+                className="w-full rounded-xl bg-primary py-3 font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
               >
                 {saving ? "Creating..." : "Create account"}
               </button>
@@ -304,37 +297,37 @@ export default function Accounts() {
 
       {accountToDelete && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-border backdrop-blur-sm p-4"
           onClick={() => !deleting && setAccountToDelete(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-account-title"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+            className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-5 flex items-center gap-3">
-              <div className="rounded-xl bg-red-50 p-3 text-red-600">
+              <div className="rounded-xl bg-destructive/10 p-3 text-destructive">
                 <Trash2 size={22} />
               </div>
 
               <div>
                 <h2
                   id="delete-account-title"
-                  className="text-xl font-bold text-slate-800"
+                  className="text-xl font-bold text-foreground"
                 >
                   Archive account?
                 </h2>
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-muted-foreground">
                   You can keep its history without using it for new activity.
                 </p>
               </div>
             </div>
 
-            <p className="text-sm leading-relaxed text-slate-600 mb-6">
+            <p className="text-sm leading-relaxed text-foreground mb-6">
               Are you sure you want to archive{" "}
-              <span className="font-semibold text-slate-800">
+              <span className="font-semibold text-foreground">
                 {accountToDelete.name}
               </span>
               ? Its transactions will remain available, and active recurring payments linked to it will be cancelled.
@@ -344,7 +337,7 @@ export default function Accounts() {
               <button
                 onClick={() => setAccountToDelete(null)}
                 disabled={deleting}
-                className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                className="rounded-xl border border-border px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-muted disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -352,7 +345,7 @@ export default function Accounts() {
               <button
                 onClick={handleDelete}
                 disabled={deleting}
-                className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                className="rounded-xl bg-destructive px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-destructive disabled:opacity-60"
               >
                 {deleting ? "Archiving..." : "Archive account"}
               </button>

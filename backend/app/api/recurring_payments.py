@@ -6,6 +6,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.sql import func
 
 from app.db.session import get_db
 from app.models.account import Account
@@ -18,7 +19,8 @@ from app.schemas.recurring_payment import (
     RecurringPaymentUpdate,
     RecurringPaymentResponse,
     PaymentRecord,
-    PaymentResult
+    PaymentResult,
+    PaymentHistoryResponse,
 )
 from app.api.deps import get_current_user
 
@@ -178,7 +180,13 @@ def update_recurring_payment(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    payment = get_owned_payment(db, payment_id, current_user.id)
+    payment = db.query(RecurringPayment).filter(
+        RecurringPayment.id == payment_id,
+        RecurringPayment.user_id == current_user.id
+    ).with_for_update().first()
+
+    if not payment:
+        raise HTTPException(status_code=404, detail="Recurring payment not found")
 
     verify_account(db, data.account_id, current_user.id)
 
@@ -202,6 +210,121 @@ def delete_recurring_payment(
     # Soft-delete: retain the parent row for payment-history foreign keys.
     payment.status = "cancelled"
     db.commit()
+
+
+
+@router.get(
+    "/{payment_id}/history",
+    response_model=list[PaymentHistoryResponse]
+)
+def list_payment_history(
+    payment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_owned_payment(db, payment_id, current_user.id)
+    return db.query(RecurringPaymentRecord).filter(
+        RecurringPaymentRecord.recurring_payment_id == payment_id
+    ).order_by(
+        RecurringPaymentRecord.billing_date.desc(),
+        RecurringPaymentRecord.id.desc()
+    ).all()
+
+
+@router.post(
+    "/{payment_id}/history/{record_id}/reverse",
+    response_model=PaymentHistoryResponse
+)
+def reverse_recorded_payment(
+    payment_id: int,
+    record_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # Lock order is recurring payment -> history record -> account. This
+    # serializes reversal against recording another cycle for this payment.
+    payment = db.query(RecurringPayment).filter(
+        RecurringPayment.id == payment_id,
+        RecurringPayment.user_id == current_user.id
+    ).with_for_update().first()
+
+    if not payment:
+        raise HTTPException(status_code=404, detail="Recurring payment not found")
+
+    record = db.query(RecurringPaymentRecord).filter(
+        RecurringPaymentRecord.id == record_id,
+        RecurringPaymentRecord.recurring_payment_id == payment_id
+    ).with_for_update().first()
+
+    if not record:
+        raise HTTPException(status_code=404, detail="Payment history record not found")
+
+    if record.status != "recorded" or record.transaction_id is None:
+        raise HTTPException(
+            status_code=409,
+            detail="This payment has already been reversed"
+        )
+
+    transaction = db.query(Transaction).filter(
+        Transaction.id == record.transaction_id,
+        Transaction.user_id == current_user.id
+    ).with_for_update().first()
+
+    if not transaction:
+        raise HTTPException(
+            status_code=409,
+            detail="The linked transaction is missing; this payment cannot be reversed automatically"
+        )
+
+    # Reconciliation/immutability is not implemented in Clover yet. When it
+    # is introduced, enforce its lock here before changing the account ledger.
+    account = db.query(Account).filter(
+        Account.id == transaction.account_id,
+        Account.user_id == current_user.id
+    ).with_for_update().first()
+
+    if not account:
+        raise HTTPException(status_code=404, detail="Linked account not found")
+
+    # Restore the exact balance effect of the generated expense.
+    if transaction.transaction_type != "expense":
+        raise HTTPException(
+            status_code=409,
+            detail="The linked transaction is not an expense and cannot be reversed automatically"
+        )
+
+    account.balance += record.amount
+
+    # Preserve the payment-history row, but remove its active ledger
+    # transaction. The record keeps amount and dates as the audit snapshot.
+    record.transaction_id = None
+    record.status = "reversed"
+    record.reversed_at = func.now()
+    record.reversal_reason = "User reversed recorded payment"
+    db.delete(transaction)
+
+    # Rewind the schedule only when this is the latest recorded cycle and
+    # the schedule still points exactly to the date produced by this cycle.
+    later_recorded_cycle = db.query(RecurringPaymentRecord.id).filter(
+        RecurringPaymentRecord.recurring_payment_id == payment.id,
+        RecurringPaymentRecord.status == "recorded",
+        RecurringPaymentRecord.billing_date > record.billing_date,
+    ).first()
+
+    expected_next_date = advance_payment_date(
+        record.billing_date,
+        payment.frequency
+    )
+    if (
+        later_recorded_cycle is None
+        and payment.next_payment_date == expected_next_date
+    ):
+        payment.next_payment_date = record.billing_date
+
+    db.commit()
+    db.refresh(record)
+    return record
+
 
 @router.post(
     "/{payment_id}/pay",

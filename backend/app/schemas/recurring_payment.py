@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -50,3 +50,17 @@ class PaymentRecord(BaseModel):
 class PaymentResult(BaseModel):
     recurring_payment: RecurringPaymentResponse
     transaction_id: int
+
+class PaymentHistoryResponse(BaseModel):
+    id: int
+    recurring_payment_id: int
+    billing_date: date
+    paid_date: date
+    amount: Decimal
+    transaction_id: int | None
+    status: Literal["recorded", "reversed"]
+    reversed_at: datetime | None
+    reversal_reason: str | None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

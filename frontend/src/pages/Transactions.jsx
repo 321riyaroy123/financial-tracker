@@ -286,18 +286,18 @@ export default function Transactions() {
     .reduce((sum, t) => sum + Number(t.amount), 0);
 
   if (loading) {
-    return <p className="text-[#8056A8] p-8">Loading transactions...</p>;
+    return <p className="text-primary p-8">Loading transactions...</p>;
   }
 
   return (
-    <div className="max-w-7xl mx-auto space-y-7">
+    <div className="clover-page clover-transactions-page max-w-7xl mx-auto space-y-7">
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <p className="text-sm text-gray-400">Your financial activity</p>
-          <h1 className="text-3xl font-bold text-[#392B4B] mt-1">
+          <p className="text-sm text-muted-foreground">Your financial activity</p>
+          <h1 className="text-3xl font-bold text-deep-plum mt-1">
             Transactions
           </h1>
-          <p className="text-gray-500 mt-2">
+          <p className="text-muted-foreground mt-2">
             Keep track of every rupee coming in and going out.
           </p>
         </div>
@@ -305,7 +305,7 @@ export default function Transactions() {
         <button
           onClick={openCreateModal}
           disabled={accounts.length === 0}
-          className="flex items-center gap-2 bg-[#8056A8] hover:bg-[#704794] disabled:opacity-50 text-white px-5 py-3 rounded-xl text-sm font-semibold"
+          className="flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground px-5 py-3 rounded-xl text-sm font-semibold"
         >
           <Plus size={18} />
           Add transaction
@@ -313,35 +313,35 @@ export default function Transactions() {
       </div>
 
       {error && (
-        <div className="bg-red-50 text-red-600 rounded-xl p-4 text-sm">
+        <div className="bg-destructive/10 text-destructive rounded-xl p-4 text-sm">
           {error}
         </div>
       )}
 
       {accounts.length === 0 && (
-        <div className="bg-amber-50 text-amber-800 rounded-xl p-4 text-sm">
+        <div className="bg-warning/12 text-warning rounded-xl p-4 text-sm">
           Create a financial account before adding transactions.
         </div>
       )}
 
       <div className="grid sm:grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl border border-gray-100 p-5">
-          <p className="text-sm text-gray-500">Income on this page</p>
-          <p className="text-2xl font-bold text-green-600 mt-3">
+        <div className="bg-card rounded-2xl border border-border p-5">
+          <p className="text-sm text-muted-foreground">Income on this page</p>
+          <p className="text-2xl font-bold text-sage mt-3">
             {money(totalIncome)}
           </p>
-          <p className="text-xs text-gray-400 mt-2">
+          <p className="text-xs text-muted-foreground mt-2">
             {latestIncome
               ? `Latest added: ${latestIncome.category} · ${money(latestIncome.amount)} · ${new Date(`${latestIncome.transaction_date}T00:00:00`).toLocaleDateString("en-IN")}`
               : "No income transactions on this page"}
           </p>
         </div>
-        <div className="bg-white rounded-2xl border border-gray-100 p-5">
-          <p className="text-sm text-gray-500">Expenses on this page</p>
-          <p className="text-2xl font-bold text-[#392B4B] mt-3">
+        <div className="bg-card rounded-2xl border border-border p-5">
+          <p className="text-sm text-muted-foreground">Expenses on this page</p>
+          <p className="text-2xl font-bold text-deep-plum mt-3">
             {money(totalExpenses)}
           </p>
-          <p className="text-xs text-gray-400 mt-2">
+          <p className="text-xs text-muted-foreground mt-2">
             {latestExpense
               ? `Latest added: ${latestExpense.category} · ${money(latestExpense.amount)} · ${new Date(`${latestExpense.transaction_date}T00:00:00`).toLocaleDateString("en-IN")}`
               : "No expense transactions on this page"}
@@ -349,18 +349,18 @@ export default function Transactions() {
         </div>
       </div>
 
-      <section className="bg-white rounded-2xl border border-gray-100 p-5">
+      <section className="bg-card rounded-2xl border border-border p-5">
         <div className="flex flex-col md:flex-row gap-3 md:items-center md:justify-between mb-5">
           <div className="relative flex-1 max-w-md">
             <Search
               size={18}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
             />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search transactions..."
-              className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-purple-200"
+              className="w-full pl-10 pr-4 py-3 border border-border rounded-xl text-sm outline-hidden focus:ring-2 focus:ring-ring/30"
             />
           </div>
 
@@ -372,7 +372,7 @@ export default function Transactions() {
             <button
               onClick={() => fetchData(page, filters, search)}
               disabled={isFetching}
-              className="flex items-center gap-2 p-3 border border-gray-200 rounded-xl text-gray-500 hover:bg-gray-50 disabled:opacity-60"
+              className="flex items-center gap-2 p-3 border border-border rounded-xl text-muted-foreground hover:bg-muted disabled:opacity-60"
               title="Refresh transactions"
               aria-label="Refresh transactions"
             >
@@ -385,7 +385,7 @@ export default function Transactions() {
         <div className="overflow-x-auto">
           <table className="w-full text-left min-w-[650px]">
             <thead>
-              <tr className="text-xs uppercase tracking-wide text-gray-400 border-b border-gray-100">
+              <tr className="text-xs uppercase tracking-wide text-muted-foreground border-b border-border">
                 <th className="py-3 font-medium">Transaction</th>
                 <th className="py-3 font-medium">Category</th>
                 <th className="py-3 font-medium">Account</th>
@@ -393,7 +393,7 @@ export default function Transactions() {
                   <button
                     type="button"
                     onClick={() => cycleSort("date")}
-                    className="inline-flex items-center gap-1 hover:text-[#8056A8]"
+                    className="inline-flex items-center gap-1 hover:text-primary"
                     title="Sort date: ascending, descending, reset to newest first"
                   >
                     Date <span aria-hidden="true">{sortIndicator("date")}</span>
@@ -403,7 +403,7 @@ export default function Transactions() {
                   <button
                     type="button"
                     onClick={() => cycleSort("amount")}
-                    className="inline-flex items-center gap-1 hover:text-[#8056A8]"
+                    className="inline-flex items-center gap-1 hover:text-primary"
                     title="Sort amount: ascending, descending, reset"
                   >
                     Amount <span aria-hidden="true">{sortIndicator("amount")}</span>
@@ -421,15 +421,15 @@ export default function Transactions() {
                 return (
                   <tr
                     key={transaction.id}
-                    className="border-b border-gray-50 last:border-0"
+                    className="border-b border-border last:border-0"
                   >
                     <td className="py-4">
                       <div className="flex items-center gap-3">
                         <div
                           className={`p-2 rounded-xl ${
                             isIncome
-                              ? "bg-green-50 text-green-600"
-                              : "bg-pink-50 text-pink-600"
+                              ? "bg-sage/10 text-sage"
+                              : "bg-primary/10 text-primary"
                           }`}
                         >
                           {isIncome ? (
@@ -439,29 +439,29 @@ export default function Transactions() {
                           )}
                         </div>
                         <div>
-                          <p className="text-sm font-semibold text-gray-700">
+                          <p className="text-sm font-semibold text-foreground">
                             {transaction.description || transaction.category}
                           </p>
                         </div>
                       </div>
                     </td>
-                    <td className="py-4 text-sm text-gray-500">
+                    <td className="py-4 text-sm text-muted-foreground">
                       {transaction.category}
                     </td>
-                    <td className="py-4 text-sm text-gray-500">
+                    <td className="py-4 text-sm text-muted-foreground">
                       {transaction.account_name || account?.name || "Unknown account"}
                       {(transaction.account_is_archived ?? account?.is_archived) && (
-                        <span className="ml-2 text-xs text-gray-400">Archived</span>
+                        <span className="ml-2 text-xs text-muted-foreground">Archived</span>
                       )}
                     </td>
-                    <td className="py-4 text-sm text-gray-500">
+                    <td className="py-4 text-sm text-muted-foreground">
                       {new Date(
                         `${transaction.transaction_date}T00:00:00`
                       ).toLocaleDateString("en-IN")}
                     </td>
                     <td
                       className={`py-4 text-sm font-semibold ${
-                        isIncome ? "text-green-600" : "text-gray-700"
+                        isIncome ? "text-sage" : "text-foreground"
                       }`}
                     >
                       {isIncome ? "+" : "-"}
@@ -471,14 +471,14 @@ export default function Transactions() {
                       <div className="flex justify-end gap-2">
                         <button
                           onClick={() => openEditModal(transaction)}
-                          className="p-2 rounded-lg text-gray-400 hover:bg-purple-50 hover:text-purple-600"
+                          className="p-2 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary"
                           title="Edit"
                         >
                           <Pencil size={16} />
                         </button>
                         <button
                           onClick={() => handleDelete(transaction)}
-                          className="p-2 rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-500"
+                          className="p-2 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                           title="Delete"
                         >
                           <Trash2 size={16} />
@@ -492,13 +492,13 @@ export default function Transactions() {
           </table>
 
           {transactions.length === 0 && (
-            <p className="text-center text-sm text-gray-400 py-12">
+            <p className="empty-inline">
               No matching transactions found.
             </p>
           )}
         </div>
-        <div className="flex items-center justify-between border-t border-gray-100 pt-5 mt-4">
-            <p className="text-sm text-gray-500">
+        <div className="flex items-center justify-between border-t border-border pt-5 mt-4">
+            <p className="text-sm text-muted-foreground">
                 Page {page}
             </p>
 
@@ -506,7 +506,7 @@ export default function Transactions() {
                 <button
                 onClick={() => fetchData(page - 1, filters, search)}
                 disabled={page === 1 || loading}
-                className="px-4 py-2 text-sm border border-gray-200 rounded-xl disabled:opacity-40 hover:bg-gray-50"
+                className="px-4 py-2 text-sm border border-border rounded-xl disabled:opacity-40 hover:bg-muted"
                 >
                 Previous
                 </button>
@@ -514,7 +514,7 @@ export default function Transactions() {
                 <button
                 onClick={() => fetchData(page + 1, filters, search)}
                 disabled={!hasNext || loading}
-                className="px-4 py-2 text-sm border border-gray-200 rounded-xl disabled:opacity-40 hover:bg-gray-50"
+                className="px-4 py-2 text-sm border border-border rounded-xl disabled:opacity-40 hover:bg-muted"
                 >
                 Next
                 </button>
@@ -524,14 +524,14 @@ export default function Transactions() {
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-lg rounded-3xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-card w-full max-w-lg rounded-3xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-bold text-[#392B4B]">
+              <h2 className="text-xl font-bold text-deep-plum">
                 {editing ? "Edit transaction" : "Add transaction"}
               </h2>
               <button
                 onClick={() => setModalOpen(false)}
-                className="p-2 rounded-lg hover:bg-gray-100"
+                className="p-2 rounded-lg hover:bg-muted"
               >
                 <X size={20} />
               </button>
@@ -541,17 +541,17 @@ export default function Transactions() {
               {formError && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+                  className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive"
                 >
                   {formError}
                 </div>
               )}
               <div>
-              <label className="text-sm font-medium text-gray-600">
+              <label className="text-sm font-medium text-foreground">
                 Account
               </label>
               {editing?.account_is_archived && (
-                <p className="mt-1 text-xs text-gray-500">
+                <p className="mt-1 text-xs text-muted-foreground">
                   Previous account: {editing.account_name} (Archived). Choose an active account to save changes.
                 </p>
               )}
@@ -560,7 +560,7 @@ export default function Transactions() {
                 required
                 value={form.account_id}
                 onChange={(e) => updateField("account_id", e.target.value)}
-                className="w-full mt-2 p-3 border border-gray-200 rounded-xl bg-white"
+                className="w-full mt-2 p-3 border border-border rounded-xl bg-card"
               >
                 <option value="">Select an account</option>
 
@@ -573,7 +573,7 @@ export default function Transactions() {
             </div>
 
               <div>
-                <label className="text-sm font-medium text-gray-600">
+                <label className="text-sm font-medium text-foreground">
                   Transaction type
                 </label>
                 <select
@@ -581,7 +581,7 @@ export default function Transactions() {
                   onChange={(e) =>
                     updateField("transaction_type", e.target.value)
                   }
-                  className="w-full mt-2 p-3 border border-gray-200 rounded-xl bg-white"
+                  className="w-full mt-2 p-3 border border-border rounded-xl bg-card"
                 >
                   <option value="expense">Expense</option>
                   <option value="income">Income</option>
@@ -589,7 +589,7 @@ export default function Transactions() {
               </div>
 
               <div>
-                <label className="text-sm font-medium text-gray-600">
+                <label className="text-sm font-medium text-foreground">
                   Amount (₹)
                 </label>
                 <input
@@ -600,14 +600,14 @@ export default function Transactions() {
                   value={form.amount}
                   onChange={(e) => updateField("amount", e.target.value)}
                   placeholder="0.00"
-                  className="w-full mt-2 p-3 border border-gray-200 rounded-xl"
+                  className="w-full mt-2 p-3 border border-border rounded-xl"
                 />
               </div>
 
               <div className="relative">
                 <label
                   htmlFor="transaction-category"
-                  className="text-sm font-medium text-gray-600"
+                  className="text-sm font-medium text-foreground"
                 >
                   Category
                 </label>
@@ -626,14 +626,14 @@ export default function Transactions() {
                   aria-autocomplete="list"
                   aria-expanded={categoryMenuOpen}
                   aria-controls="transaction-category-suggestions"
-                  className="w-full mt-2 p-3 border border-gray-200 rounded-xl"
+                  className="w-full mt-2 p-3 border border-border rounded-xl"
                 />
 
                 {categoryMenuOpen && (
                   <div
                     id="transaction-category-suggestions"
                     role="listbox"
-                    className="absolute z-20 left-0 right-0 top-full mt-1 max-h-48 overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
+                    className="absolute z-20 left-0 right-0 top-full mt-1 max-h-48 overflow-y-auto rounded-xl border border-border bg-card py-1 shadow-lg"
                   >
                     {categories.filter((category) =>
                       category.toLowerCase().includes(form.category.trim().toLowerCase())
@@ -653,37 +653,37 @@ export default function Transactions() {
                               updateField("category", category);
                               setCategoryMenuOpen(false);
                             }}
-                            className="block w-full px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-purple-50 hover:text-[#8056A8]"
+                            className="block w-full px-4 py-2.5 text-left text-sm text-foreground hover:bg-primary/10 hover:text-primary"
                           >
                             {category}
                           </button>
                         ))
                     ) : (
-                      <p className="px-4 py-3 text-sm text-gray-500">
+                      <p className="px-4 py-3 text-sm text-muted-foreground">
                         No matching category. Your new category will be saved.
                       </p>
                     )}
                   </div>
                 )}
-                <p className="mt-1 text-xs text-gray-400">
+                <p className="mt-1 text-xs text-muted-foreground">
                   Select an existing category or type a new one.
                 </p>
               </div>
 
               <div>
-                <label className="text-sm font-medium text-gray-600">
+                <label className="text-sm font-medium text-foreground">
                   Description
                 </label>
                 <input
                   value={form.description}
                   onChange={(e) => updateField("description", e.target.value)}
                   placeholder="Optional details"
-                  className="w-full mt-2 p-3 border border-gray-200 rounded-xl"
+                  className="w-full mt-2 p-3 border border-border rounded-xl"
                 />
               </div>
 
               <div>
-                <label className="text-sm font-medium text-gray-600">
+                <label className="text-sm font-medium text-foreground">
                   Date
                 </label>
                 <input
@@ -693,14 +693,14 @@ export default function Transactions() {
                   onChange={(e) =>
                     updateField("transaction_date", e.target.value)
                   }
-                  className="w-full mt-2 p-3 border border-gray-200 rounded-xl"
+                  className="w-full mt-2 p-3 border border-border rounded-xl"
                 />
               </div>
 
               <button
                 disabled={saving}
                 type="submit"
-                className="w-full bg-[#8056A8] hover:bg-[#704794] disabled:opacity-60 text-white font-semibold py-3 rounded-xl"
+                className="w-full bg-primary hover:bg-primary/90 disabled:opacity-60 text-primary-foreground font-semibold py-3 rounded-xl"
               >
                 {saving
                   ? "Saving..."
