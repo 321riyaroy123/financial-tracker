@@ -6,6 +6,7 @@ from sqlalchemy import (
     Numeric,
     Date,
     DateTime,
+    Boolean,
     ForeignKey,
     CheckConstraint
 )
@@ -29,6 +30,15 @@ class RecurringPayment(Base):
         CheckConstraint(
             "status IN ('active', 'paused', 'cancelled')",
             name="check_recurring_payment_status"
+        ),
+        CheckConstraint(
+            "(frequency = 'monthly' AND monthly_day BETWEEN 1 AND 31) "
+            "OR (frequency <> 'monthly' AND monthly_day IS NULL)",
+            name="check_recurring_payment_monthly_day"
+        ),
+        CheckConstraint(
+            "frequency = 'monthly' OR monthly_end_of_month = false",
+            name="check_recurring_payment_monthly_end_of_month"
         ),
     )
 
@@ -55,6 +65,13 @@ class RecurringPayment(Base):
 
     frequency = Column(String(20), nullable=False)
     next_payment_date = Column(Date, nullable=False)
+    monthly_day = Column(Integer, nullable=True)
+    monthly_end_of_month = Column(
+        Boolean,
+        default=False,
+        nullable=False,
+        server_default="false",
+    )
 
     status = Column(
         String(20),

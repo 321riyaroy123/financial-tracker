@@ -1,4 +1,26 @@
+from datetime import date
+
+from app.api.recurring_payments import advance_payment_date
 from app.models.recurring_payment_record import RecurringPaymentRecord
+from app.models.transaction import Transaction
+
+
+def test_monthly_recurrence_preserves_month_end_and_day_anchor():
+    assert advance_payment_date(date(2025, 1, 31), "monthly") == date(2025, 2, 28)
+    assert advance_payment_date(date(2024, 1, 31), "monthly") == date(2024, 2, 29)
+    assert advance_payment_date(date(2025, 2, 28), "monthly") == date(2025, 3, 31)
+    assert advance_payment_date(date(2025, 1, 15), "monthly") == date(2025, 2, 15)
+
+
+def test_monthly_schedule_anchor_prevents_day_30_becoming_month_end():
+    february = advance_payment_date(
+        date(2025, 1, 30), "monthly", monthly_day=30, monthly_end_of_month=False
+    )
+    march = advance_payment_date(
+        february, "monthly", monthly_day=30, monthly_end_of_month=False
+    )
+    assert february == date(2025, 2, 28)
+    assert march == date(2025, 3, 30)
 
 def setup_recurring_user(client):
     client.post(
@@ -57,6 +79,40 @@ def test_create_recurring_payment(client):
     assert float(response.json()["amount"]) == 649.00
 
 
+def test_monthly_payment_keeps_january_31_schedule_through_february(client):
+    headers, account_id = setup_recurring_user(client)
+    payment_response = client.post(
+        "/api/recurring-payments/",
+        headers=headers,
+        json={
+            "account_id": account_id,
+            "name": "Month end service",
+            "amount": "100.00",
+            "category": "Utilities",
+            "frequency": "monthly",
+            "next_payment_date": "2025-01-31",
+        },
+    )
+    assert payment_response.status_code == 201
+    payment_id = payment_response.json()["id"]
+
+    january = client.post(
+        f"/api/recurring-payments/{payment_id}/pay",
+        headers=headers,
+        json={"expected_payment_date": "2025-01-31", "paid_date": "2025-01-31"},
+    )
+    assert january.status_code == 200
+    assert january.json()["recurring_payment"]["next_payment_date"] == "2025-02-28"
+
+    february = client.post(
+        f"/api/recurring-payments/{payment_id}/pay",
+        headers=headers,
+        json={"expected_payment_date": "2025-02-28", "paid_date": "2025-02-28"},
+    )
+    assert february.status_code == 200
+    assert february.json()["recurring_payment"]["next_payment_date"] == "2025-03-31"
+
+
 def test_pay_recurring_payment_updates_balance(client):
     headers, account_id = setup_recurring_user(client)
 
@@ -92,6 +148,48 @@ def test_pay_recurring_payment_updates_balance(client):
     )
 
     assert float(account.json()["balance"]) == 49000.00
+
+
+def test_recurring_payment_with_insufficient_balance_changes_no_records(client, db):
+    headers, _ = setup_recurring_user(client)
+    account = client.post(
+        "/api/accounts/",
+        headers=headers,
+        json={
+            "name": "Low balance account",
+            "account_type": "savings",
+            "balance": "500.00",
+            "currency": "INR",
+        },
+    ).json()
+    payment = client.post(
+        "/api/recurring-payments/",
+        headers=headers,
+        json={
+            "account_id": account["id"],
+            "name": "Large bill",
+            "amount": "750.00",
+            "category": "Utilities",
+            "frequency": "monthly",
+            "next_payment_date": date.today().isoformat(),
+        },
+    ).json()
+
+    response = client.post(
+        f"/api/recurring-payments/{payment['id']}/pay",
+        headers=headers,
+        json={
+            "expected_payment_date": date.today().isoformat(),
+            "paid_date": date.today().isoformat(),
+        },
+    )
+
+    assert response.status_code == 409
+    assert float(client.get(f"/api/accounts/{account['id']}", headers=headers).json()["balance"]) == 500.00
+    assert db.query(Transaction).filter(Transaction.account_id == account["id"]).count() == 0
+    assert db.query(RecurringPaymentRecord).filter(
+        RecurringPaymentRecord.recurring_payment_id == payment["id"]
+    ).count() == 0
 
 
 def test_paused_payment_cannot_be_paid(client):

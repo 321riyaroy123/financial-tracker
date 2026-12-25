@@ -32,7 +32,9 @@ router = APIRouter(
 
 def advance_payment_date(
     current_date: date,
-    frequency: str
+    frequency: str,
+    monthly_day: int | None = None,
+    monthly_end_of_month: bool | None = None,
 ) -> date:
     if frequency == "weekly":
         return current_date + timedelta(days=7)
@@ -47,9 +49,19 @@ def advance_payment_date(
         else:
             month_index += 1
 
-        day = min(
-            current_date.day,
-            calendar.monthrange(year, month_index)[1]
+        last_day = calendar.monthrange(year, month_index)[1]
+        follows_month_end = (
+            current_date.day == calendar.monthrange(
+                current_date.year,
+                current_date.month,
+            )[1]
+            if monthly_end_of_month is None
+            else monthly_end_of_month
+        )
+        day = (
+            last_day
+            if follows_month_end
+            else min(monthly_day or current_date.day, last_day)
         )
 
         return date(year, month_index, day)
@@ -65,6 +77,17 @@ def advance_payment_date(
             )
 
     raise ValueError("Unsupported frequency")
+
+
+def monthly_schedule_anchor(
+    frequency: str,
+    scheduled_date: date,
+) -> tuple[int | None, bool]:
+    if frequency != "monthly":
+        return None, False
+
+    last_day = calendar.monthrange(scheduled_date.year, scheduled_date.month)[1]
+    return scheduled_date.day, scheduled_date.day == last_day
 
 
 def get_owned_payment(
@@ -95,7 +118,7 @@ def verify_account(
         Account.id == account_id,
         Account.user_id == user_id,
         Account.is_archived.is_(False)
-    ).first()
+    ).with_for_update().first()
 
     if not account:
         raise HTTPException(
@@ -119,6 +142,9 @@ def create_recurring_payment(
     verify_account(db, data.account_id, current_user.id)
 
     payment_data = data.model_dump()
+    payment_data["monthly_day"], payment_data["monthly_end_of_month"] = (
+        monthly_schedule_anchor(data.frequency, data.next_payment_date)
+    )
     payment_data["name"] = data.name.strip()
     payment_data["category"] = data.category.strip()
 
@@ -190,7 +216,11 @@ def update_recurring_payment(
 
     verify_account(db, data.account_id, current_user.id)
 
-    for field, value in data.model_dump().items():
+    payment_data = data.model_dump()
+    payment_data["monthly_day"], payment_data["monthly_end_of_month"] = (
+        monthly_schedule_anchor(data.frequency, data.next_payment_date)
+    )
+    for field, value in payment_data.items():
         setattr(payment, field, value)
 
     db.commit()
@@ -313,7 +343,9 @@ def reverse_recorded_payment(
 
     expected_next_date = advance_payment_date(
         record.billing_date,
-        payment.frequency
+        payment.frequency,
+        payment.monthly_day,
+        payment.monthly_end_of_month,
     )
     if (
         later_recorded_cycle is None
@@ -423,7 +455,9 @@ def record_payment(
 
     payment.next_payment_date = advance_payment_date(
         data.expected_payment_date,
-        payment.frequency
+        payment.frequency,
+        payment.monthly_day,
+        payment.monthly_end_of_month,
     )
 
     try:

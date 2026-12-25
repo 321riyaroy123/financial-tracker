@@ -24,10 +24,10 @@ import {
 import api from "../services/api";
 import GardenEmptyState from "../components/GardenEmptyState";
 
-const money = (value) =>
+const money = (value, currency = "INR") =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
-    currency: "INR",
+    currency,
     maximumFractionDigits: 0,
   }).format(Number(value || 0));
 
@@ -105,6 +105,19 @@ export default function Dashboard() {
   const budgets = data.budgets || [];
   const payments = data.upcoming_payments || [];
   const transactions = data.recent_transactions || [];
+  const currencyBalances = data.balance_by_currency || [];
+  const formatCurrencyTotals = (field) => currencyBalances.length
+    ? currencyBalances.map((entry) => money(entry[field], entry.currency)).join(" · ")
+    : money(0);
+  const totalBalanceDisplay = currencyBalances.length > 1
+    ? formatCurrencyTotals("total_balance")
+    : money(data.total_balance, currencyBalances[0]?.currency || "INR");
+  const upcomingDisplay = currencyBalances.length > 1
+    ? formatCurrencyTotals("upcoming_scheduled_payments")
+    : money(data.upcoming_total, currencyBalances[0]?.currency || "INR");
+  const scheduledBalanceDisplay = currencyBalances.length > 1
+    ? formatCurrencyTotals("balance_after_scheduled_payments")
+    : money(data.balance_after_scheduled_payments, currencyBalances[0]?.currency || "INR");
 
   const monthName = new Date(
     data.period.year,
@@ -139,8 +152,8 @@ export default function Dashboard() {
       {/* Financial summary */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
-          title="Total balance"
-          value={data.total_balance}
+          title={currencyBalances.length > 1 ? "Total balance by currency" : "Total balance"}
+          value={totalBalanceDisplay}
           subtitle={`${data.account_count} financial account(s)`}
           icon={Wallet}
           color="bg-primary/10 text-primary"
@@ -163,8 +176,8 @@ export default function Dashboard() {
         />
 
         <StatCard
-          title="Upcoming commitments"
-          value={data.upcoming_total}
+          title={currencyBalances.length > 1 ? "Upcoming by currency" : "Upcoming commitments"}
+          value={upcomingDisplay}
           subtitle="Due in the next 30 days"
           icon={CalendarClock}
           color="bg-warning/12 text-warning"
@@ -185,13 +198,13 @@ export default function Dashboard() {
 
         <div className="bg-sage/10 rounded-2xl p-6">
           <p className="text-sm text-sage">
-            Projected balance after upcoming payments
+            Balance after scheduled payments
           </p>
           <h2 className="text-3xl font-bold text-sage mt-3">
-            {money(data.projected_balance_30_days)}
+            {scheduledBalanceDisplay}
           </h2>
           <p className="text-sm text-sage mt-2">
-            Simple 30-day projection
+            Current balances less scheduled payments in the next 30 days
           </p>
         </div>
       </div>
@@ -356,7 +369,7 @@ export default function Dashboard() {
                       }`}
                     >
                       {isIncome ? "+" : "-"}
-                      {money(transaction.amount)}
+                          {money(transaction.amount, transaction.currency || "INR")}
                     </p>
                   </div>
                 );
@@ -399,7 +412,7 @@ export default function Dashboard() {
                   </div>
 
                   <p className="text-sm font-semibold text-foreground">
-                    {money(payment.amount)}
+                    {money(payment.amount, payment.currency || "INR")}
                   </p>
                 </div>
               ))

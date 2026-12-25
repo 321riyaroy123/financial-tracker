@@ -183,6 +183,7 @@ def test_users_cannot_modify_each_others_data(client):
         f"/api/transactions/{transaction['id']}",
         headers=user_a,
         json={
+            "account_id": account_id,
             "transaction_type": "expense",
             "amount": "9999.00",
             "category": "Shopping",

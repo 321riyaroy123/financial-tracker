@@ -217,21 +217,20 @@ def update_transaction(
             detail="This transaction belongs to a recorded recurring payment. Reverse the payment from Recurring Payments first."
         )
 
-    old_account = db.query(Account).filter(
-        Account.id == transaction.account_id,
-        Account.user_id == current_user.id
-    ).with_for_update().first()
+    # Lock both accounts in a stable order so opposite account moves do not
+    # acquire the same rows in reverse order.
+    affected_accounts = db.query(Account).filter(
+        Account.id.in_({transaction.account_id, data.account_id}),
+        Account.user_id == current_user.id,
+    ).order_by(Account.id).with_for_update().all()
+    accounts_by_id = {account.id: account for account in affected_accounts}
+    old_account = accounts_by_id.get(transaction.account_id)
+    new_account = accounts_by_id.get(data.account_id)
 
-    if not old_account:
+    if old_account is None:
         raise HTTPException(status_code=404, detail="Account not found")
 
-    new_account = db.query(Account).filter(
-        Account.id == data.account_id,
-        Account.user_id == current_user.id,
-        Account.is_archived.is_(False)
-    ).with_for_update().first()
-
-    if not new_account:
+    if new_account is None or new_account.is_archived:
         raise HTTPException(
             status_code=404,
             detail="Active account not found"
@@ -309,6 +308,15 @@ def delete_transaction(
 
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
+
+    if (
+        transaction.transaction_type == "income"
+        and transaction.amount > account.balance
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="This income has already been used by later spending and cannot be deleted",
+        )
 
     # Undo the transaction before deleting it.
     apply_balance_change(

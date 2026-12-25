@@ -160,6 +160,7 @@ def test_update_transaction_adjusts_balance(client):
         f"/api/transactions/{transaction_id}",
         headers=headers,
         json={
+            "account_id": account_id,
             "transaction_type": "expense",
             "amount": "3000.00",
             "category": "Food",
@@ -237,6 +238,7 @@ def test_update_cannot_create_negative_balance(client):
         f"/api/transactions/{transaction['id']}",
         headers=headers,
         json={
+            "account_id": account["id"],
             "transaction_type": "expense",
             "amount": "6000.00",
             "category": "Shopping",
@@ -252,6 +254,147 @@ def test_update_cannot_create_negative_balance(client):
     )
 
     assert float(updated_account.json()["balance"]) == 4000.00
+    unchanged_transaction = client.get(
+        f"/api/transactions/{transaction['id']}",
+        headers=headers,
+    )
+    assert float(unchanged_transaction.json()["amount"]) == 1000.00
+
+
+def test_update_changes_transaction_type_and_amount(client):
+    headers, account_id = setup_user_and_account(client)
+    created = client.post(
+        "/api/transactions/",
+        headers=headers,
+        json={
+            "account_id": account_id,
+            "transaction_type": "expense",
+            "amount": "2000.00",
+            "category": "Purchase",
+            "transaction_date": "2026-12-21",
+        },
+    )
+    assert created.status_code == 201
+
+    updated = client.put(
+        f"/api/transactions/{created.json()['id']}",
+        headers=headers,
+        json={
+            "account_id": account_id,
+            "transaction_type": "income",
+            "amount": "1500.00",
+            "category": "Refund",
+            "transaction_date": "2026-12-22",
+        },
+    )
+
+    assert updated.status_code == 200
+    assert updated.json()["transaction_type"] == "income"
+    assert float(updated.json()["amount"]) == 1500.00
+    assert get_balance(client, headers, account_id) == 11500.00
+
+
+def test_update_moves_transaction_between_accounts_atomically(client):
+    headers, old_account_id = setup_user_and_account(client)
+    new_account = client.post(
+        "/api/accounts/",
+        headers=headers,
+        json={
+            "name": "Second account",
+            "account_type": "savings",
+            "balance": "5000.00",
+            "currency": "INR",
+        },
+    ).json()
+
+    created = client.post(
+        "/api/transactions/",
+        headers=headers,
+        json={
+            "account_id": old_account_id,
+            "transaction_type": "expense",
+            "amount": "2000.00",
+            "category": "Purchase",
+            "transaction_date": "2026-12-21",
+        },
+    )
+    assert created.status_code == 201
+
+    updated = client.put(
+        f"/api/transactions/{created.json()['id']}",
+        headers=headers,
+        json={
+            "account_id": new_account["id"],
+            "transaction_type": "income",
+            "amount": "3000.00",
+            "category": "Reimbursement",
+            "transaction_date": "2026-12-22",
+        },
+    )
+
+    assert updated.status_code == 200
+    assert updated.json()["account_id"] == new_account["id"]
+    assert get_balance(client, headers, old_account_id) == 10000.00
+    assert get_balance(client, headers, new_account["id"]) == 8000.00
+
+
+def test_deleting_transaction_twice_does_not_adjust_balance_twice(client):
+    headers, account_id = setup_user_and_account(client)
+    created = client.post(
+        "/api/transactions/",
+        headers=headers,
+        json={
+            "account_id": account_id,
+            "transaction_type": "expense",
+            "amount": "1200.00",
+            "category": "Purchase",
+            "transaction_date": "2026-12-21",
+        },
+    )
+    transaction_id = created.json()["id"]
+
+    first_delete = client.delete(f"/api/transactions/{transaction_id}", headers=headers)
+    second_delete = client.delete(f"/api/transactions/{transaction_id}", headers=headers)
+
+    assert first_delete.status_code == 204
+    assert second_delete.status_code == 404
+    assert get_balance(client, headers, account_id) == 10000.00
+
+
+def test_cannot_delete_income_after_its_balance_was_spent(client):
+    headers, account_id = setup_user_and_account(client)
+    income = client.post(
+        "/api/transactions/",
+        headers=headers,
+        json={
+            "account_id": account_id,
+            "transaction_type": "income",
+            "amount": "5000.00",
+            "category": "Salary",
+            "transaction_date": "2026-12-20",
+        },
+    ).json()
+    expense = client.post(
+        "/api/transactions/",
+        headers=headers,
+        json={
+            "account_id": account_id,
+            "transaction_type": "expense",
+            "amount": "14000.00",
+            "category": "Purchase",
+            "transaction_date": "2026-12-21",
+        },
+    )
+    assert expense.status_code == 201
+    assert get_balance(client, headers, account_id) == 1000.00
+
+    deleted = client.delete(
+        f"/api/transactions/{income['id']}",
+        headers=headers,
+    )
+    assert deleted.status_code == 409
+    assert get_balance(client, headers, account_id) == 1000.00
+    assert client.get(f"/api/transactions/{income['id']}", headers=headers).status_code == 200
 
 def test_invalid_transaction_date_range(client):
     headers = register_and_login(client)

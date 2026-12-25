@@ -50,7 +50,8 @@ def get_account(
 ):
     account = db.query(Account).filter(
         Account.id == account_id,
-        Account.user_id == current_user.id
+        Account.user_id == current_user.id,
+        Account.is_archived.is_(False)
     ).first()
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
@@ -63,6 +64,17 @@ def archive_account(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    # Cancel existing commitments first, matching payment processing's
+    # recurring-payment -> account lock order.
+    db.query(RecurringPayment).filter(
+        RecurringPayment.account_id == account_id,
+        RecurringPayment.user_id == current_user.id,
+        RecurringPayment.status.in_(["active", "paused"])
+    ).update(
+        {RecurringPayment.status: "cancelled"},
+        synchronize_session=False
+    )
+
     account = db.query(Account).filter(
         Account.id == account_id,
         Account.user_id == current_user.id
@@ -71,10 +83,8 @@ def archive_account(
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
 
-    if account.is_archived:
-        return
-
-    # Keep the account and all transactions, but stop future commitments.
+    # A concurrent recurring payment creation may have completed while this
+    # request waited for the account lock. Cancel once more after acquiring it.
     db.query(RecurringPayment).filter(
         RecurringPayment.account_id == account.id,
         RecurringPayment.user_id == current_user.id,

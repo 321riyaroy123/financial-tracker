@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
+from collections import defaultdict
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func
@@ -42,10 +43,9 @@ def get_dashboard_overview(
         Account.is_archived.is_(False)
     ).all()
 
-    total_balance = sum(
-        (account.balance for account in accounts),
-        Decimal("0.00")
-    )
+    balances_by_currency = defaultdict(lambda: Decimal("0.00"))
+    for account in accounts:
+        balances_by_currency[account.currency] += account.balance
 
     # 2. Monthly income and expenses
     monthly_transactions = db.query(
@@ -127,7 +127,13 @@ def get_dashboard_overview(
         })
 
     # 5. Upcoming recurring payments within 30 days
-    upcoming_payments = db.query(RecurringPayment).filter(
+    upcoming_payment_rows = db.query(
+        RecurringPayment,
+        Account.currency,
+    ).join(
+        Account,
+        RecurringPayment.account_id == Account.id,
+    ).filter(
         RecurringPayment.user_id == current_user.id,
         RecurringPayment.status == "active",
         RecurringPayment.next_payment_date >= today,
@@ -136,15 +142,42 @@ def get_dashboard_overview(
         RecurringPayment.next_payment_date
     ).all()
 
-    upcoming_total = sum(
-        (payment.amount for payment in upcoming_payments),
-        Decimal("0.00")
+    upcoming_by_currency = defaultdict(lambda: Decimal("0.00"))
+    for payment, currency in upcoming_payment_rows:
+        upcoming_by_currency[currency] += payment.amount
+
+    currencies = sorted(set(balances_by_currency) | set(upcoming_by_currency))
+    balance_by_currency = [
+        {
+            "currency": currency,
+            "total_balance": balances_by_currency[currency],
+            "upcoming_scheduled_payments": upcoming_by_currency[currency],
+            "balance_after_scheduled_payments": (
+                balances_by_currency[currency] - upcoming_by_currency[currency]
+            ),
+        }
+        for currency in currencies
+    ]
+
+    # Preserve legacy scalar fields for single-currency clients. Mixed
+    # currencies produce null instead of an invalid cross-currency sum.
+    single_currency = len(currencies) <= 1
+    currency = currencies[0] if currencies else None
+    total_balance = (
+        balances_by_currency[currency] if currency is not None else Decimal("0.00")
+    ) if single_currency else None
+    upcoming_total = (
+        upcoming_by_currency[currency] if currency is not None else Decimal("0.00")
+    ) if single_currency else None
+    balance_after_scheduled_payments = (
+        total_balance - upcoming_total if single_currency else None
     )
 
     # 6. Recent transactions
     recent_transactions = db.query(
         Transaction,
-        Account.name.label("account_name")
+        Account.name.label("account_name"),
+        Account.currency.label("account_currency"),
     ).join(
         Account,
         Transaction.account_id == Account.id
@@ -159,17 +192,15 @@ def get_dashboard_overview(
         {
             "id": transaction.id,
             "account_name": account_name,
+            "currency": account_currency,
             "type": transaction.transaction_type,
             "amount": transaction.amount,
             "category": transaction.category,
             "description": transaction.description,
             "date": transaction.transaction_date
         }
-        for transaction, account_name in recent_transactions
+        for transaction, account_name, account_currency in recent_transactions
     ]
-
-    # 7. Simple 30-day projected balance
-    projected_balance = total_balance - upcoming_total
 
     return {
         "period": {
@@ -177,6 +208,7 @@ def get_dashboard_overview(
             "year": today.year
         },
         "total_balance": total_balance,
+        "balance_by_currency": balance_by_currency,
         "monthly_income": monthly_income,
         "monthly_expenses": monthly_expenses,
         "monthly_net": monthly_income - monthly_expenses,
@@ -196,15 +228,18 @@ def get_dashboard_overview(
         "upcoming_payments": [
             {
                 "id": payment.id,
+                "currency": payment_currency,
                 "name": payment.name,
                 "amount": payment.amount,
                 "category": payment.category,
                 "frequency": payment.frequency,
                 "next_payment_date": payment.next_payment_date
             }
-            for payment in upcoming_payments
+            for payment, payment_currency in upcoming_payment_rows
         ],
         "upcoming_total": upcoming_total,
-        "projected_balance_30_days": projected_balance,
+        "balance_after_scheduled_payments": balance_after_scheduled_payments,
+        # Deprecated alias retained for single-currency API consumers.
+        "projected_balance_30_days": balance_after_scheduled_payments,
         "recent_transactions": recent_activity
     }
