@@ -1,4 +1,5 @@
 
+import os
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ from app.db.session import Base, get_db
 backend_dir = Path(__file__).resolve().parents[1]
 test_env = dotenv_values(backend_dir / ".env.test")
 
-TEST_DATABASE_URL = test_env.get("TEST_DATABASE_URL")
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL") or test_env.get("TEST_DATABASE_URL")
 
 if not TEST_DATABASE_URL:
     raise RuntimeError("TEST_DATABASE_URL is missing from .env.test")

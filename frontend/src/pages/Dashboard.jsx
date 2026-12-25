@@ -47,7 +47,7 @@ function StatCard({ title, value, subtitle, icon: Icon, color }) {
         </div>
       </div>
       <h2 className="text-2xl font-bold text-deep-plum mt-5">
-        {money(value)}
+        {typeof value === "string" ? value : money(value)}
       </h2>
       <p className="text-xs text-muted-foreground mt-2">{subtitle}</p>
     </div>
@@ -106,18 +106,37 @@ export default function Dashboard() {
   const payments = data.upcoming_payments || [];
   const transactions = data.recent_transactions || [];
   const currencyBalances = data.balance_by_currency || [];
-  const formatCurrencyTotals = (field) => currencyBalances.length
-    ? currencyBalances.map((entry) => money(entry[field], entry.currency)).join(" · ")
+  const monthlyCurrencyTotals = data.monthly_totals_by_currency || [];
+  const formatCurrencyTotals = (rows, field) => rows.length
+    ? rows.map((entry) => money(entry[field], entry.currency)).join(" · ")
     : money(0);
   const totalBalanceDisplay = currencyBalances.length > 1
-    ? formatCurrencyTotals("total_balance")
+    ? formatCurrencyTotals(currencyBalances, "total_balance")
     : money(data.total_balance, currencyBalances[0]?.currency || "INR");
   const upcomingDisplay = currencyBalances.length > 1
-    ? formatCurrencyTotals("upcoming_scheduled_payments")
+    ? formatCurrencyTotals(currencyBalances, "upcoming_scheduled_payments")
     : money(data.upcoming_total, currencyBalances[0]?.currency || "INR");
   const scheduledBalanceDisplay = currencyBalances.length > 1
-    ? formatCurrencyTotals("balance_after_scheduled_payments")
+    ? formatCurrencyTotals(currencyBalances, "balance_after_scheduled_payments")
     : money(data.balance_after_scheduled_payments, currencyBalances[0]?.currency || "INR");
+  const monthlyIncomeDisplay = monthlyCurrencyTotals.length > 1
+    ? formatCurrencyTotals(monthlyCurrencyTotals, "income")
+    : money(
+        monthlyCurrencyTotals[0]?.income ?? data.monthly_income,
+        monthlyCurrencyTotals[0]?.currency || data.currency || "INR"
+      );
+  const monthlyExpensesDisplay = monthlyCurrencyTotals.length > 1
+    ? formatCurrencyTotals(monthlyCurrencyTotals, "expenses")
+    : money(
+        monthlyCurrencyTotals[0]?.expenses ?? data.monthly_expenses,
+        monthlyCurrencyTotals[0]?.currency || data.currency || "INR"
+      );
+  const monthlyNetDisplay = monthlyCurrencyTotals.length > 1
+    ? formatCurrencyTotals(monthlyCurrencyTotals, "net")
+    : money(
+        monthlyCurrencyTotals[0]?.net ?? data.monthly_net,
+        monthlyCurrencyTotals[0]?.currency || data.currency || "INR"
+      );
 
   const monthName = new Date(
     data.period.year,
@@ -161,7 +180,7 @@ export default function Dashboard() {
 
         <StatCard
           title="Monthly income"
-          value={data.monthly_income}
+          value={monthlyIncomeDisplay}
           subtitle="Income received this month"
           icon={TrendingUp}
           color="bg-sage/10 text-sage"
@@ -169,7 +188,7 @@ export default function Dashboard() {
 
         <StatCard
           title="Monthly expenses"
-          value={data.monthly_expenses}
+          value={monthlyExpensesDisplay}
           subtitle="Money spent this month"
           icon={TrendingDown}
           color="bg-primary/10 text-primary"
@@ -189,7 +208,7 @@ export default function Dashboard() {
         <div className="bg-linear-to-br from-primary to-lavender rounded-2xl p-6 text-primary-foreground">
           <p className="text-sm text-primary-foreground/80">Monthly net cash flow</p>
           <h2 className="text-3xl font-bold mt-3">
-            {money(data.monthly_net)}
+            {monthlyNetDisplay}
           </h2>
           <p className="text-sm text-primary-foreground/80 mt-2">
             Income minus expenses this month
@@ -232,17 +251,20 @@ export default function Dashboard() {
                   <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                   <XAxis
                     type="number"
-                    tickFormatter={(value) => `₹${value}`}
+                    tickFormatter={(value) => value}
                     fontSize={11}
                   />
                   <YAxis
                     type="category"
-                    dataKey="category"
+                    dataKey="label"
                     width={90}
                     fontSize={12}
                   />
                   <Tooltip
-                    formatter={(value) => [money(value), "Spent"]}
+                    formatter={(value, _name, item) => [
+                      money(value, item?.payload?.currency || "INR"),
+                      "Spent",
+                    ]}
                   />
                   <Bar
                     dataKey="spent"
@@ -266,7 +288,7 @@ export default function Dashboard() {
 
           {budgets.length === 0 ? (
             <p className="text-muted-foreground text-sm py-16 text-center">
-              No budgets created for this month.
+              {data.budget_progress_unavailable_reason || "No budgets created for this month."}
             </p>
           ) : (
             <div className="space-y-6 mt-6">
@@ -289,7 +311,7 @@ export default function Dashboard() {
                           overBudget ? "text-destructive" : "text-foreground"
                         }`}
                       >
-                        {money(budget.spent)} / {money(budget.budget)}
+                        {money(budget.spent, budget.currency || "INR")} / {money(budget.budget, budget.currency || "INR")}
                       </span>
                     </div>
 
@@ -306,8 +328,8 @@ export default function Dashboard() {
 
                     <p className="text-xs text-muted-foreground mt-2">
                       {overBudget
-                        ? `${money(Math.abs(Number(budget.remaining)))} over budget`
-                        : `${money(budget.remaining)} remaining`}
+                        ? `${money(Math.abs(Number(budget.remaining)), budget.currency || "INR")} over budget`
+                        : `${money(budget.remaining, budget.currency || "INR")} remaining`}
                     </p>
                   </div>
                 );

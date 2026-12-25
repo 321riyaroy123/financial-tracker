@@ -4,6 +4,7 @@ from datetime import date
 from app.models.account import Account
 from app.models.recurring_payment import RecurringPayment
 from app.models.recurring_payment_record import RecurringPaymentRecord
+from app.models.transaction import Transaction
 
 
 def register_and_login(client):
@@ -183,6 +184,7 @@ def test_archiving_account_preserves_transactions_and_cancels_commitments(client
             "next_payment_date": "2027-01-15",
         },
     )
+    assert paused_response.status_code == 201
     paused_payment = paused_response.json()
     paused_update = client.put(
         f"/api/recurring-payments/{paused_payment['id']}",

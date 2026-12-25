@@ -37,7 +37,7 @@ def get_dashboard_overview(
 
     forecast_end = today + timedelta(days=30)
 
-    # 1. Account balances
+    # 1. Active account balances, kept separate by currency.
     accounts = db.query(Account).filter(
         Account.user_id == current_user.id,
         Account.is_archived.is_(False)
@@ -47,38 +47,48 @@ def get_dashboard_overview(
     for account in accounts:
         balances_by_currency[account.currency] += account.balance
 
-    # 2. Monthly income and expenses
-    monthly_transactions = db.query(
+    # 2. Monthly income and expenses, grouped by the currency of each
+    # transaction's account. Never aggregate unlike currencies.
+    monthly_rows = db.query(
+        Account.currency,
         Transaction.transaction_type,
         func.coalesce(func.sum(Transaction.amount), 0)
+    ).join(
+        Account,
+        Transaction.account_id == Account.id
     ).filter(
         Transaction.user_id == current_user.id,
         Transaction.transaction_date >= month_start,
         Transaction.transaction_date < next_month
     ).group_by(
+        Account.currency,
         Transaction.transaction_type
     ).all()
 
-    monthly_income = Decimal("0.00")
-    monthly_expenses = Decimal("0.00")
+    monthly_by_currency = defaultdict(
+        lambda: {"income": Decimal("0.00"), "expenses": Decimal("0.00")}
+    )
+    for currency, transaction_type, amount in monthly_rows:
+        monthly_by_currency[currency][
+            "income" if transaction_type == "income" else "expenses"
+        ] = Decimal(str(amount))
 
-    for transaction_type, amount in monthly_transactions:
-        if transaction_type == "income":
-            monthly_income = Decimal(str(amount))
-        elif transaction_type == "expense":
-            monthly_expenses = Decimal(str(amount))
-
-    # 3. Spending by category this month
+    # 3. Spending by category and currency.
     category_results = db.query(
         Transaction.category,
+        Account.currency,
         func.sum(Transaction.amount).label("spent")
+    ).join(
+        Account,
+        Transaction.account_id == Account.id
     ).filter(
         Transaction.user_id == current_user.id,
         Transaction.transaction_type == "expense",
         Transaction.transaction_date >= month_start,
         Transaction.transaction_date < next_month
     ).group_by(
-        Transaction.category
+        Transaction.category,
+        Account.currency
     ).order_by(
         func.sum(Transaction.amount).desc()
     ).all()
@@ -86,47 +96,14 @@ def get_dashboard_overview(
     spending_by_category = [
         {
             "category": category,
+            "currency": currency,
+            "label": f"{category} · {currency}",
             "spent": Decimal(str(spent))
         }
-        for category, spent in category_results
+        for category, currency, spent in category_results
     ]
 
-    # 4. Budget progress for the current month
-    budgets = db.query(Budget).filter(
-        Budget.user_id == current_user.id,
-        Budget.month == today.month,
-        Budget.year == today.year
-    ).all()
-
-    budget_progress = []
-
-    for budget in budgets:
-        spent = db.query(
-            func.coalesce(func.sum(Transaction.amount), 0)
-        ).filter(
-            Transaction.user_id == current_user.id,
-            Transaction.category == budget.category,
-            Transaction.transaction_type == "expense",
-            Transaction.transaction_date >= month_start,
-            Transaction.transaction_date < next_month
-        ).scalar()
-
-        spent = Decimal(str(spent))
-        remaining = budget.amount - spent
-
-        budget_progress.append({
-            "id": budget.id,
-            "category": budget.category,
-            "budget": budget.amount,
-            "spent": spent,
-            "remaining": remaining,
-            "percentage_used": round(
-                float(spent / budget.amount * 100), 2
-            ),
-            "is_over_budget": spent > budget.amount
-        })
-
-    # 5. Upcoming recurring payments within 30 days
+    # 4. Upcoming recurring payments within 30 days, grouped by currency.
     upcoming_payment_rows = db.query(
         RecurringPayment,
         Account.currency,
@@ -136,6 +113,7 @@ def get_dashboard_overview(
     ).filter(
         RecurringPayment.user_id == current_user.id,
         RecurringPayment.status == "active",
+        Account.is_archived.is_(False),
         RecurringPayment.next_payment_date >= today,
         RecurringPayment.next_payment_date <= forecast_end
     ).order_by(
@@ -146,7 +124,12 @@ def get_dashboard_overview(
     for payment, currency in upcoming_payment_rows:
         upcoming_by_currency[currency] += payment.amount
 
-    currencies = sorted(set(balances_by_currency) | set(upcoming_by_currency))
+    currencies = sorted(
+        set(balances_by_currency)
+        | set(monthly_by_currency)
+        | set(upcoming_by_currency)
+    )
+
     balance_by_currency = [
         {
             "currency": currency,
@@ -159,21 +142,95 @@ def get_dashboard_overview(
         for currency in currencies
     ]
 
-    # Preserve legacy scalar fields for single-currency clients. Mixed
-    # currencies produce null instead of an invalid cross-currency sum.
+    monthly_totals_by_currency = [
+        {
+            "currency": currency,
+            "income": monthly_by_currency[currency]["income"],
+            "expenses": monthly_by_currency[currency]["expenses"],
+            "net": (
+                monthly_by_currency[currency]["income"]
+                - monthly_by_currency[currency]["expenses"]
+            ),
+        }
+        for currency in currencies
+    ]
+
+    # Keep legacy scalar fields for single-currency clients. Mixed-currency
+    # users receive null rather than a misleading cross-currency sum.
     single_currency = len(currencies) <= 1
     currency = currencies[0] if currencies else None
+
     total_balance = (
         balances_by_currency[currency] if currency is not None else Decimal("0.00")
     ) if single_currency else None
     upcoming_total = (
         upcoming_by_currency[currency] if currency is not None else Decimal("0.00")
     ) if single_currency else None
+    monthly_income = (
+        monthly_by_currency[currency]["income"]
+        if currency is not None else Decimal("0.00")
+    ) if single_currency else None
+    monthly_expenses = (
+        monthly_by_currency[currency]["expenses"]
+        if currency is not None else Decimal("0.00")
+    ) if single_currency else None
+    monthly_net = (
+        monthly_income - monthly_expenses
+        if single_currency else None
+    )
     balance_after_scheduled_payments = (
         total_balance - upcoming_total if single_currency else None
     )
 
-    # 6. Recent transactions
+    # Budgets currently have no currency column. They can only be compared
+    # safely when the user's dashboard has a single currency.
+    budget_progress = []
+    budget_progress_unavailable_reason = None
+
+    if single_currency and currency is not None:
+        budgets = db.query(Budget).filter(
+            Budget.user_id == current_user.id,
+            Budget.month == today.month,
+            Budget.year == today.year
+        ).all()
+
+        for budget in budgets:
+            spent = db.query(
+                func.coalesce(func.sum(Transaction.amount), 0)
+            ).join(
+                Account,
+                Transaction.account_id == Account.id
+            ).filter(
+                Transaction.user_id == current_user.id,
+                Account.currency == currency,
+                Transaction.category == budget.category,
+                Transaction.transaction_type == "expense",
+                Transaction.transaction_date >= month_start,
+                Transaction.transaction_date < next_month
+            ).scalar()
+
+            spent = Decimal(str(spent))
+            remaining = budget.amount - spent
+
+            budget_progress.append({
+                "id": budget.id,
+                "category": budget.category,
+                "currency": currency,
+                "budget": budget.amount,
+                "spent": spent,
+                "remaining": remaining,
+                "percentage_used": round(
+                    float(spent / budget.amount * 100), 2
+                ),
+                "is_over_budget": spent > budget.amount
+            })
+    elif not single_currency:
+        budget_progress_unavailable_reason = (
+            "Budget progress is unavailable because budgets do not yet have "
+            "a currency setting and this account contains multiple currencies."
+        )
+
+    # 5. Recent transactions retain their account currency for display.
     recent_transactions = db.query(
         Transaction,
         Account.name.label("account_name"),
@@ -207,11 +264,13 @@ def get_dashboard_overview(
             "month": today.month,
             "year": today.year
         },
+        "currency": currency if single_currency else None,
         "total_balance": total_balance,
         "balance_by_currency": balance_by_currency,
+        "monthly_totals_by_currency": monthly_totals_by_currency,
         "monthly_income": monthly_income,
         "monthly_expenses": monthly_expenses,
-        "monthly_net": monthly_income - monthly_expenses,
+        "monthly_net": monthly_net,
         "account_count": len(accounts),
         "accounts": [
             {
@@ -225,6 +284,7 @@ def get_dashboard_overview(
         ],
         "spending_by_category": spending_by_category,
         "budgets": budget_progress,
+        "budget_progress_unavailable_reason": budget_progress_unavailable_reason,
         "upcoming_payments": [
             {
                 "id": payment.id,

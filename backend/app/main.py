@@ -1,6 +1,12 @@
-from fastapi import FastAPI
+import os
+
+from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
 
 from app.models import User, Account, Transaction
 
@@ -17,9 +23,27 @@ app = FastAPI(
     version="1.0.0"
 )
 
+def _get_cors_origins() -> list[str]:
+    """Read allowed browser origins from the environment."""
+    configured_origins = os.getenv("CORS_ORIGINS", "")
+    origins = [
+        origin.strip().rstrip("/")
+        for origin in configured_origins.split(",")
+        if origin.strip()
+    ]
+    if origins:
+        return origins
+
+    # Local development default. Production deployments must set CORS_ORIGINS.
+    if os.getenv("APP_ENV", "development").lower() == "production":
+        raise RuntimeError("CORS_ORIGINS must be configured in production")
+
+    return ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=_get_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -37,9 +61,15 @@ def root():
     return {"message": "Welcome to Clover API!"}
 
 
-@app.get("/health/db")
-def database_health():
-    with engine.connect() as connection:
-        connection.execute(text("SELECT 1"))
+@app.get("/health/db", tags=["Health"])
+def database_health(db: Session = Depends(get_db)):
+    """Verify that the application can execute a query against PostgreSQL."""
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is unavailable",
+        ) from exc
 
-    return {"database": "connected"}
+    return {"status": "ok", "database": "connected"}
