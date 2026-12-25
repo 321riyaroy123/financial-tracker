@@ -236,20 +236,39 @@ def update_transaction(
             detail="Active account not found"
         )
 
-    # Work out the target balance after reversing the old transaction.
+    # Calculate balances after reversing the original transaction and
+    # applying the replacement. Validate final balances rather than rejecting
+    # a temporarily negative intermediate balance when both effects apply to
+    # the same account.
     old_balance_after_reversal = old_account.balance
     if transaction.transaction_type == "income":
         old_balance_after_reversal -= transaction.amount
     else:
         old_balance_after_reversal += transaction.amount
 
+    moving_between_accounts = new_account.id != old_account.id
+
+    # When moving a transaction, the original account must absorb the
+    # reversal independently; the destination account cannot offset it.
+    if moving_between_accounts and old_balance_after_reversal < 0:
+        raise HTTPException(
+            status_code=409,
+            detail="Reversing this transaction would make the original account balance negative"
+        )
+
     target_balance = (
         old_balance_after_reversal
-        if new_account.id == old_account.id
+        if not moving_between_accounts
         else new_account.balance
     )
 
-    if data.transaction_type == "expense" and data.amount > target_balance:
+    final_target_balance = (
+        target_balance + data.amount
+        if data.transaction_type == "income"
+        else target_balance - data.amount
+    )
+
+    if final_target_balance < 0:
         raise HTTPException(
             status_code=409,
             detail="Insufficient account balance"

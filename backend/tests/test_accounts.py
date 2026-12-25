@@ -313,3 +313,78 @@ def test_cannot_delete_another_users_account(client):
     )
 
     assert response.status_code == 404
+
+
+
+def test_archived_account_cannot_reactivate_or_process_existing_recurring_payment(client, db):
+    headers = register_and_login(client)
+    account = create_test_account(client, headers)
+
+    recurring_response = client.post(
+        "/api/recurring-payments/",
+        headers=headers,
+        json={
+            "account_id": account["id"],
+            "name": "Monthly subscription",
+            "amount": "125.00",
+            "category": "Entertainment",
+            "frequency": "monthly",
+            "next_payment_date": date.today().isoformat(),
+        },
+    )
+    assert recurring_response.status_code == 201
+    payment = recurring_response.json()
+
+    archive_response = client.delete(
+        f"/api/accounts/{account['id']}",
+        headers=headers,
+    )
+    assert archive_response.status_code == 204
+
+    # Updating a cancelled commitment to point at an archived account must
+    # not silently reactivate it.
+    update_response = client.put(
+        f"/api/recurring-payments/{payment['id']}",
+        headers=headers,
+        json={
+            "account_id": account["id"],
+            "name": payment["name"],
+            "amount": payment["amount"],
+            "category": payment["category"],
+            "description": payment.get("description"),
+            "frequency": payment["frequency"],
+            "next_payment_date": payment["next_payment_date"],
+            "status": "active",
+        },
+    )
+    assert update_response.status_code == 404
+    assert update_response.json()["detail"] == "Account not found"
+
+    db.expire_all()
+    persisted_payment = db.query(RecurringPayment).filter(
+        RecurringPayment.id == payment["id"]
+    ).one()
+    assert persisted_payment.status == "cancelled"
+
+    # A cancelled payment cannot be processed after its account is archived.
+    pay_response = client.post(
+        f"/api/recurring-payments/{payment['id']}/pay",
+        headers=headers,
+        json={
+            "expected_payment_date": payment["next_payment_date"],
+            "paid_date": date.today().isoformat(),
+        },
+    )
+    assert pay_response.status_code == 400
+    assert pay_response.json()["detail"] == "Only active recurring payments can be paid"
+
+    db.expire_all()
+    assert db.query(Transaction).filter(
+        Transaction.account_id == account["id"]
+    ).count() == 0
+    assert db.query(RecurringPaymentRecord).filter(
+        RecurringPaymentRecord.recurring_payment_id == payment["id"]
+    ).count() == 0
+    archived = db.query(Account).filter(Account.id == account["id"]).one()
+    assert archived.is_archived is True
+    assert archived.balance == 25000

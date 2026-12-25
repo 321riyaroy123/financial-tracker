@@ -40,9 +40,7 @@ def setup_test_database():
 
     yield
 
-    Base.metadata.drop_all(bind=test_engine)
     test_engine.dispose()
-
 
 @pytest.fixture()
 def db():
@@ -72,3 +70,28 @@ def client(db):
         yield test_client
 
     app.dependency_overrides.clear()
+
+@pytest.fixture()
+def concurrent_client_factory():
+    """Create clients whose requests each receive an independent test DB session.
+
+    The regular ``client`` fixture deliberately shares one transaction-bound
+    Session for fast rollback-based tests. Concurrent requests must not share
+    that Session, so this fixture opens a fresh Session per request.
+    """
+    def override_get_db():
+        with Session(test_engine, autoflush=False, autocommit=False) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    yield lambda **kwargs: TestClient(app, **kwargs)
+
+    app.dependency_overrides.pop(get_db, None)
+
+
+
+@pytest.fixture(scope="session")
+def test_database_engine():
+    """Expose the dedicated test engine for committed concurrency-test cleanup."""
+    return test_engine

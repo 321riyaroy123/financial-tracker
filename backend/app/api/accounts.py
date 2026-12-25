@@ -64,6 +64,17 @@ def archive_account(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    # Verify ownership before touching related commitments. The account is
+    # checked again under a row lock below to serialize archival with payment
+    # creation and recording.
+    account_exists = db.query(Account.id).filter(
+        Account.id == account_id,
+        Account.user_id == current_user.id
+    ).first()
+
+    if not account_exists:
+        raise HTTPException(status_code=404, detail="Account not found")
+
     # Cancel existing commitments first, matching payment processing's
     # recurring-payment -> account lock order.
     db.query(RecurringPayment).filter(
