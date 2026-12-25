@@ -46,7 +46,8 @@ def create_transaction(
 ):
     account = db.query(Account).filter(
         Account.id == data.account_id,
-        Account.user_id == current_user.id
+        Account.user_id == current_user.id,
+        Account.is_archived.is_(False)
     ).with_for_update().first()
 
     if not account:
@@ -81,13 +82,17 @@ def create_transaction(
 
 @router.get("/", response_model=list[TransactionResponse])
 def list_transactions(
-    transaction_type: str | None = Query(
-        default=None, pattern="^(income|expense)$"
-    ),
+    transaction_type: str | None = Query(default=None, pattern="^(income|expense)$"),
+    transaction_type_values: list[str] | None = Query(default=None),
+    transaction_type_mode: str = Query(default="is", pattern="^(is|is_not)$"),
     category: str | None = None,
+    category_values: list[str] | None = Query(default=None),
+    category_mode: str = Query(default="is", pattern="^(is|is_not)$"),
     start_date: date | None = None,
     end_date: date | None = None,
     account_id: int | None = None,
+    account_ids: list[int] | None = Query(default=None),
+    account_mode: str = Query(default="is", pattern="^(is|is_not)$"),
     search: str | None = Query(default=None, min_length=1, max_length=100),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
@@ -105,12 +110,18 @@ def list_transactions(
     )
 
     if transaction_type:
-        query = query.filter(
-            Transaction.transaction_type == transaction_type
-        )
+        query = query.filter(Transaction.transaction_type == transaction_type)
+
+    if transaction_type_values:
+        condition = Transaction.transaction_type.in_(transaction_type_values)
+        query = query.filter(~condition if transaction_type_mode == "is_not" else condition)
 
     if category:
         query = query.filter(Transaction.category == category)
+
+    if category_values:
+        condition = Transaction.category.in_(category_values)
+        query = query.filter(~condition if category_mode == "is_not" else condition)
 
     if start_date:
         query = query.filter(
@@ -124,6 +135,10 @@ def list_transactions(
 
     if account_id:
         query = query.filter(Transaction.account_id == account_id)
+
+    if account_ids:
+        condition = Transaction.account_id.in_(account_ids)
+        query = query.filter(~condition if account_mode == "is_not" else condition)
 
     if search:
         search_term = f"%{search.strip()}%"
@@ -144,6 +159,20 @@ def list_transactions(
         Transaction.id.desc()
     ).offset(skip).limit(limit).all()
 
+@router.get("/categories", response_model=list[str])
+def list_transaction_categories(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    categories = (
+        db.query(Transaction.category)
+        .filter(Transaction.user_id == current_user.id)
+        .distinct()
+        .order_by(Transaction.category)
+        .all()
+    )
+
+    return [category[0] for category in categories]
 
 @router.get("/{transaction_id}", response_model=TransactionResponse)
 def get_transaction(
@@ -177,43 +206,55 @@ def update_transaction(
     if not transaction:
         raise HTTPException(status_code=404, detail="Transaction not found")
 
-    account = db.query(Account).filter(
+    old_account = db.query(Account).filter(
         Account.id == transaction.account_id,
         Account.user_id == current_user.id
     ).with_for_update().first()
 
-    if not account:
+    if not old_account:
         raise HTTPException(status_code=404, detail="Account not found")
 
-    # Calculate the balance after reversing the original transaction.
-    balance_after_reversal = account.balance
+    new_account = db.query(Account).filter(
+        Account.id == data.account_id,
+        Account.user_id == current_user.id,
+        Account.is_archived.is_(False)
+    ).with_for_update().first()
 
+    if not new_account:
+        raise HTTPException(
+            status_code=404,
+            detail="Active account not found"
+        )
+
+    # Work out the target balance after reversing the old transaction.
+    old_balance_after_reversal = old_account.balance
     if transaction.transaction_type == "income":
-        balance_after_reversal -= transaction.amount
+        old_balance_after_reversal -= transaction.amount
     else:
-        balance_after_reversal += transaction.amount
+        old_balance_after_reversal += transaction.amount
 
-    # Check whether the updated expense is affordable.
-    if (
-        data.transaction_type == "expense"
-        and data.amount > balance_after_reversal
-    ):
+    target_balance = (
+        old_balance_after_reversal
+        if new_account.id == old_account.id
+        else new_account.balance
+    )
+
+    if data.transaction_type == "expense" and data.amount > target_balance:
         raise HTTPException(
             status_code=409,
             detail="Insufficient account balance"
         )
 
-    # Undo the old transaction's balance effect.
+    # Reverse the old effect, then apply the updated transaction to its
+    # selected active account. This also handles account changes safely.
     apply_balance_change(
-        account,
+        old_account,
         transaction.transaction_type,
         transaction.amount,
         reverse=True
     )
-
-    # Apply the updated transaction's balance effect.
     apply_balance_change(
-        account,
+        new_account,
         data.transaction_type,
         data.amount
     )
@@ -223,7 +264,6 @@ def update_transaction(
 
     db.commit()
     db.refresh(transaction)
-
     return transaction
 
 

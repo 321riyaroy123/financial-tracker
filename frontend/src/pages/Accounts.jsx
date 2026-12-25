@@ -39,6 +39,8 @@ export default function Accounts() {
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState(initialForm);
   const [saving, setSaving] = useState(false);
+  const [accountToDelete, setAccountToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchAccounts = async () => {
     try {
@@ -82,22 +84,24 @@ export default function Accounts() {
     }
   };
 
-  const handleDelete = async (account) => {
-    const confirmed = window.confirm(
-      `Delete "${account.name}"? This may not be possible if the account has linked transactions or recurring payments.`
-    );
+  const handleDelete = async () => {
+    if (!accountToDelete) return;
 
-    if (!confirmed) return;
+    setDeleting(true);
+    setError("");
 
     try {
-      setError("");
-      await api.delete(`/accounts/${account.id}`);
+      await api.delete(`/accounts/${accountToDelete.id}`);
+      setAccountToDelete(null);
       await fetchAccounts();
     } catch (err) {
       setError(
         err.response?.data?.detail ||
-          "Could not delete this account. It may have linked records."
+        "Could not archive this account."
       );
+      setAccountToDelete(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -188,8 +192,8 @@ export default function Accounts() {
                   </div>
 
                   <button
-                    onClick={() => handleDelete(account)}
-                    title="Delete account"
+                    onClick={() => setAccountToDelete(account)}
+                    title="Archive account"
                     className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
                   >
                     <Trash2 size={17} />
@@ -294,6 +298,65 @@ export default function Accounts() {
                 {saving ? "Creating..." : "Create account"}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {accountToDelete && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4"
+          onClick={() => !deleting && setAccountToDelete(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-5 flex items-center gap-3">
+              <div className="rounded-xl bg-red-50 p-3 text-red-600">
+                <Trash2 size={22} />
+              </div>
+
+              <div>
+                <h2
+                  id="delete-account-title"
+                  className="text-xl font-bold text-slate-800"
+                >
+                  Archive account?
+                </h2>
+                <p className="text-sm text-slate-500">
+                  You can keep its history without using it for new activity.
+                </p>
+              </div>
+            </div>
+
+            <p className="text-sm leading-relaxed text-slate-600 mb-6">
+              Are you sure you want to archive{" "}
+              <span className="font-semibold text-slate-800">
+                {accountToDelete.name}
+              </span>
+              ? Its transactions will remain available, and active recurring payments linked to it will be cancelled.
+            </p>
+
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={() => setAccountToDelete(null)}
+                disabled={deleting}
+                className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                onClick={handleDelete}
+                disabled={deleting}
+                className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {deleting ? "Archiving..." : "Archive account"}
+              </button>
+            </div>
           </div>
         </div>
       )}

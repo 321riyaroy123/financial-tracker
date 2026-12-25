@@ -13,6 +13,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import api from "../services/api";
+import MultiSelectFilter from "../components/MultiSelectFilter";
 
 const today = () => {
   const date = new Date();
@@ -80,7 +81,15 @@ export default function RecurringPayments() {
   const [form, setForm] = useState(initialForm);
   const [saving, setSaving] = useState(false);
   const [payingId, setPayingId] = useState(null);
-  const [filter, setFilter] = useState("all");
+  const [filters, setFilters] = useState({
+    status: { mode: "is", values: [] },
+    category: { mode: "is", values: [] },
+    frequency: { mode: "is", values: [] },
+    account: { mode: "is", values: [] },
+  });
+  const [confirmation, setConfirmation] = useState(null);
+  const [confirmationError, setConfirmationError] = useState("");
+  const [confirming, setConfirming] = useState(false);
 
   const fetchData = async () => {
     try {
@@ -119,9 +128,23 @@ export default function RecurringPayments() {
     return total + amount;
   }, 0);
 
-  const visiblePayments = payments.filter((payment) =>
-    filter === "all" ? true : payment.status === filter
-  );
+  const matchesFilter = (item, filter) => {
+    if (!filter.values.length) return true;
+    const matches = filter.values.some((value) => String(value) === String(item));
+    return filter.mode === "is_not" ? !matches : matches;
+  };
+
+  const visiblePayments = payments
+    .filter((payment) =>
+      matchesFilter(payment.status, filters.status) &&
+      matchesFilter(payment.category, filters.category) &&
+      matchesFilter(payment.frequency, filters.frequency) &&
+      matchesFilter(payment.account_id, filters.account)
+    )
+    .sort((a, b) => {
+      const order = { active: 0, paused: 1, cancelled: 2 };
+      return order[a.status] - order[b.status];
+    });
 
   const openCreateModal = () => {
     setEditingPayment(null);
@@ -205,40 +228,56 @@ export default function RecurringPayments() {
     }
     };
 
-  const handleDelete = async (payment) => {
-    if (!window.confirm(`Delete "${payment.name}"?`)) return;
-
-    try {
-      setError("");
-      await api.delete(`/recurring-payments/${payment.id}`);
-      await fetchData();
-    } catch (err) {
-      setError(getErrorMessage(err, "Could not delete this payment."));
-    }
+  const handleDelete = (payment) => {
+    setConfirmationError("");
+    setConfirmation({
+      title: "Cancel recurring payment?",
+      message: `Cancel "${payment.name}"? Its payment history and linked expense transactions will be preserved.`,
+      confirmLabel: "Cancel payment",
+      danger: true,
+      action: async () => {
+        await api.delete(`/recurring-payments/${payment.id}`);
+        await fetchData();
+      },
+    });
   };
 
-  const handlePay = async (payment) => {
-    if (
-      !window.confirm(
-        `Record the ${formatCurrency(payment.amount)} payment for "${payment.name}"? This will create an expense transaction and update the account balance.`
-      )
-    ) {
-      return;
-    }
+  const handlePay = (payment) => {
+    setConfirmationError("");
+    setConfirmation({
+      title: "Record this payment?",
+      message: `Record the ${formatCurrency(payment.amount)} payment for "${payment.name}"? This will create an expense transaction and update the linked account balance.`,
+      confirmLabel: "Record payment",
+      danger: false,
+      action: async () => {
+        setPayingId(payment.id);
+        try {
+          await api.post(`/recurring-payments/${payment.id}/pay`, {
+            expected_payment_date: payment.next_payment_date,
+            paid_date: today(),
+          });
+          await fetchData();
+        } finally {
+          setPayingId(null);
+        }
+      },
+    });
+  };
 
-    setPayingId(payment.id);
-    setError("");
+  const executeConfirmation = async () => {
+    if (!confirmation || confirming) return;
 
+    setConfirming(true);
+    setConfirmationError("");
     try {
-      await api.post(`/recurring-payments/${payment.id}/pay`, {
-        expected_payment_date: payment.next_payment_date,
-        paid_date: today(),
-      });
-      await fetchData();
+      await confirmation.action();
+      setConfirmation(null);
     } catch (err) {
-      setError(getErrorMessage(err, "Could not record this payment."));
+      setConfirmationError(
+        getErrorMessage(err, "The action could not be completed.")
+      );
     } finally {
-      setPayingId(null);
+      setConfirming(false);
     }
   };
 
@@ -314,17 +353,11 @@ export default function RecurringPayments() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-400"
-          >
-            <option value="all">All payments</option>
-            <option value="active">Active</option>
-            <option value="paused">Paused</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <MultiSelectFilter label="Status" options={["active", "paused", "cancelled"]} value={filters.status} onChange={(v) => setFilters((f) => ({ ...f, status: v }))} />
+          <MultiSelectFilter label="Category" options={[...new Set(payments.map((p) => p.category).filter(Boolean))].sort()} value={filters.category} onChange={(v) => setFilters((f) => ({ ...f, category: v }))} />
+          <MultiSelectFilter label="Frequency" options={["weekly", "monthly", "yearly"]} value={filters.frequency} onChange={(v) => setFilters((f) => ({ ...f, frequency: v }))} />
+          <MultiSelectFilter label="Account" options={accounts.map((a) => a.id)} getLabel={(id) => accountName(id)} value={filters.account} onChange={(v) => setFilters((f) => ({ ...f, account: v }))} />
 
           <button
             onClick={fetchData}
@@ -454,21 +487,25 @@ export default function RecurringPayments() {
                       </button>
                     ) : null}
 
-                    <button
-                      onClick={() => openEditModal(payment)}
-                      title="Edit payment"
-                      className="rounded-lg p-2 text-slate-400 hover:bg-violet-50 hover:text-violet-700"
-                    >
-                      <Pencil size={16} />
-                    </button>
+                    {payment.status !== "cancelled" && (
+                      <>
+                        <button
+                          onClick={() => openEditModal(payment)}
+                          title="Edit payment"
+                          className="rounded-lg p-2 text-slate-400 hover:bg-violet-50 hover:text-violet-700"
+                        >
+                          <Pencil size={16} />
+                        </button>
 
-                    <button
-                      onClick={() => handleDelete(payment)}
-                      title="Delete payment"
-                      className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                        <button
+                          onClick={() => handleDelete(payment)}
+                          title="Cancel recurring payment"
+                          className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -653,6 +690,76 @@ export default function RecurringPayments() {
                   : "Create payment"}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {confirmation && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (!confirming) {
+              setConfirmation(null);
+              setConfirmationError("");
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="recurring-confirm-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start gap-3">
+              <div className={`rounded-xl p-3 ${
+                confirmation.danger
+                  ? "bg-red-50 text-red-600"
+                  : "bg-violet-50 text-violet-600"
+              }`}>
+                {confirmation.danger ? <Trash2 size={22} /> : <CheckCircle2 size={22} />}
+              </div>
+              <div>
+                <h2 id="recurring-confirm-title" className="text-lg font-bold text-slate-800">
+                  {confirmation.title}
+                </h2>
+                <p className="mt-1 text-sm leading-relaxed text-slate-500">
+                  {confirmation.message}
+                </p>
+              </div>
+            </div>
+
+            {confirmationError && (
+              <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {confirmationError}
+              </div>
+            )}
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={confirming}
+                onClick={() => {
+                  setConfirmation(null);
+                  setConfirmationError("");
+                }}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={confirming}
+                onClick={executeConfirmation}
+                className={`rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 ${
+                  confirmation.danger
+                    ? "bg-red-600 hover:bg-red-700"
+                    : "bg-violet-600 hover:bg-violet-700"
+                }`}
+              >
+                {confirming ? "Please wait..." : confirmation.confirmLabel}
+              </button>
+            </div>
           </div>
         </div>
       )}

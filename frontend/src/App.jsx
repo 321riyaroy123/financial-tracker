@@ -17,6 +17,7 @@ import Accounts from "./pages/Accounts";
 import Budgets from "./pages/Budgets";
 import RecurringPayments from "./pages/RecurringPayments";
 import FinancialCalendar from "./pages/FinancialCalendar";
+import Register from "./pages/Register";
 
 function Placeholder({ title }) {
   return (
@@ -41,6 +42,7 @@ function ApplicationRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
 
       <Route
         element={

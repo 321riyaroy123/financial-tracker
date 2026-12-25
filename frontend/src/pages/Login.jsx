@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Clover } from "lucide-react";
 
@@ -91,6 +91,16 @@ export default function Login() {
             {submitting ? "Signing in..." : "Sign in"}
           </button>
         </form>
+
+        <p className="text-center text-sm text-gray-500 mt-7">
+          Don't have an account?{" "}
+          <Link
+            to="/register"
+            className="text-[#8056A8] font-semibold hover:underline"
+          >
+            Create one
+          </Link>
+        </p>
 
         <p className="text-center text-xs text-gray-400 mt-8">
           Your money, growing better.

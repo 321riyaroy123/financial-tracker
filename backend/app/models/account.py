@@ -5,7 +5,8 @@ from sqlalchemy import (
     String,
     Numeric,
     ForeignKey,
-    DateTime
+    DateTime,
+    Boolean
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -38,6 +39,13 @@ class Account(Base):
         String(3),
         default="INR",
         nullable=False
+    )
+
+    is_archived = Column(
+        Boolean,
+        default=False,
+        nullable=False,
+        server_default="false"
     )
 
     created_at = Column(

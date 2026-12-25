@@ -91,7 +91,8 @@ def verify_account(
 ):
     account = db.query(Account).filter(
         Account.id == account_id,
-        Account.user_id == user_id
+        Account.user_id == user_id,
+        Account.is_archived.is_(False)
     ).first()
 
     if not account:
@@ -198,7 +199,8 @@ def delete_recurring_payment(
 ):
     payment = get_owned_payment(db, payment_id, current_user.id)
 
-    db.delete(payment)
+    # Soft-delete: retain the parent row for payment-history foreign keys.
+    payment.status = "cancelled"
     db.commit()
 
 @router.post(
@@ -245,13 +247,25 @@ def record_payment(
 
     account = db.query(Account).filter(
         Account.id == payment.account_id,
-        Account.user_id == current_user.id
+        Account.user_id == current_user.id,
+        Account.is_archived.is_(False)
     ).with_for_update().first()
 
     if not account:
         raise HTTPException(
             status_code=404,
             detail="Account not found"
+        )
+
+    # Prevent recurring payments from overdrawing the linked account.
+    # The account row is locked above, so concurrent expense/payment
+    # requests using the same locking convention must wait and re-check
+    # the committed balance before proceeding.
+    if payment.amount > account.balance:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Insufficient account balance"
         )
 
     # Create the expense transaction.

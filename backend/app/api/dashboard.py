@@ -38,7 +38,8 @@ def get_dashboard_overview(
 
     # 1. Account balances
     accounts = db.query(Account).filter(
-        Account.user_id == current_user.id
+        Account.user_id == current_user.id,
+        Account.is_archived.is_(False)
     ).all()
 
     total_balance = sum(

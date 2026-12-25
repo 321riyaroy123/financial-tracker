@@ -3,6 +3,7 @@ from sqlalchemy import (
     Date, DateTime, CheckConstraint
 )
 from sqlalchemy.sql import func
+from sqlalchemy.orm import relationship
 
 from app.db.session import Base
 
@@ -39,6 +40,16 @@ class Transaction(Base):
     category = Column(String(50), nullable=False)
     description = Column(String(255), nullable=True)
     transaction_date = Column(Date, nullable=False)
+
+    account = relationship("Account")
+
+    @property
+    def account_name(self):
+        return self.account.name
+
+    @property
+    def account_is_archived(self):
+        return self.account.is_archived
 
     created_at = Column(
         DateTime(timezone=True),
