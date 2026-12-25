@@ -97,27 +97,52 @@ export default function RecurringPayments() {
   const [reversingRecordId, setReversingRecordId] = useState(null);
 
   const fetchData = useCallback(async () => {
-    await Promise.resolve();
-    try {
-      setError("");
-      const [paymentResponse, accountResponse] = await Promise.all([
-        api.get("/recurring-payments/"),
-        api.get("/accounts/"),
-      ]);
+    const [paymentResponse, accountResponse] = await Promise.all([
+      api.get("/recurring-payments/"),
+      api.get("/accounts/"),
+    ]);
 
-      setPayments(paymentResponse.data);
-      setAccounts(accountResponse.data);
-    } catch (err) {
-      setError(getErrorMessage(err, "Could not load recurring payments.")
-    );
-    } finally {
-      setLoading(false);
-    }
+    return {
+      payments: paymentResponse.data,
+      accounts: accountResponse.data,
+    };
   }, []);
 
   useEffect(() => {
-    void fetchData();
+    let active = true;
+
+    fetchData()
+      .then((data) => {
+        if (!active) return;
+        setError("");
+        setPayments(data.payments);
+        setAccounts(data.accounts);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(getErrorMessage(err, "Could not load recurring payments."));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [fetchData]);
+
+  const refreshData = async () => {
+    setError("");
+    try {
+      const data = await fetchData();
+      setPayments(data.payments);
+      setAccounts(data.accounts);
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not load recurring payments."));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const accountName = (id) =>
     accounts.find((account) => account.id === id)?.name || "Unknown account";
@@ -203,7 +228,7 @@ export default function RecurringPayments() {
       setShowModal(false);
       setEditingPayment(null);
       setForm(initialForm);
-      await fetchData();
+      await refreshData();
     } catch (err) {
       setError(getErrorMessage(err, "Could not save recurring payment."));
     } finally {
@@ -226,7 +251,7 @@ export default function RecurringPayments() {
         status: status,
         });
 
-        await fetchData();
+        await refreshData();
     } catch (err) {
         setError(
         getErrorMessage(err, "Could not update payment status.")
@@ -243,7 +268,7 @@ export default function RecurringPayments() {
       danger: true,
       action: async () => {
         await api.delete(`/recurring-payments/${payment.id}`);
-        await fetchData();
+        await refreshData();
       },
     });
   };
@@ -291,7 +316,7 @@ export default function RecurringPayments() {
               item.id === record.id ? response.data : item
             ),
           }));
-          await fetchData();
+          await refreshData();
         } finally {
           setReversingRecordId(null);
         }
@@ -317,7 +342,7 @@ export default function RecurringPayments() {
             ...current,
             [payment.id]: undefined,
           }));
-          await fetchData();
+          await refreshData();
         } finally {
           setPayingId(null);
         }
@@ -421,7 +446,10 @@ export default function RecurringPayments() {
           <MultiSelectFilter label="Account" options={accounts.map((a) => a.id)} getLabel={(id) => accountName(id)} value={filters.account} onChange={(v) => setFilters((f) => ({ ...f, account: v }))} />
 
           <button
-            onClick={fetchData}
+            onClick={() => {
+              setError("");
+              void refreshData();
+            }}
             className="rounded-lg p-2 text-slate-500 hover:bg-violet-50 hover:text-violet-700"
             title="Refresh"
           >

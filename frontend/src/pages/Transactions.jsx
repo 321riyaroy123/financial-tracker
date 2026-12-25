@@ -78,9 +78,6 @@ export default function Transactions() {
     const requestId = ++requestIdRef.current;
 
     try {
-        setError("");
-        setIsFetching(true);
-
         const params = {
         skip: (requestedPage - 1) * PAGE_SIZE,
         limit: PAGE_SIZE + 1,
@@ -112,32 +109,63 @@ export default function Transactions() {
         api.get("/transactions/categories"),
         ]);
 
-        // Ignore responses from outdated requests.
-        if (requestId !== requestIdRef.current) return;
-
-        const results = transactionRes.data;
-
-        setTransactions(results.slice(0, PAGE_SIZE));
-        setHasNext(results.length > PAGE_SIZE);
-        setAccounts(accountRes.data);
-        setAllAccounts(allAccountsRes.data);
-        setCategories(categoryRes.data);
-        setPage(requestedPage);
+        return {
+          requestId,
+          requestedPage,
+          transactionRes,
+          accountRes,
+          allAccountsRes,
+          categoryRes,
+        };
     } catch (err) {
-        if (requestId === requestIdRef.current) {
-        setError(getErrorMessage(err, "Unable to load transactions."));
-        }
-    } finally {
-        if (requestId === requestIdRef.current) {
-        setLoading(false);
-        setIsFetching(false);
-        }
+        return { requestId, error: err };
     }
     }, []);
 
+  const applyFetchResult = (result) => {
+    if (result.requestId !== requestIdRef.current) return;
+
+    if (result.error) {
+      setError(getErrorMessage(result.error, "Unable to load transactions."));
+    } else {
+      const results = result.transactionRes.data;
+      setError("");
+      setTransactions(results.slice(0, PAGE_SIZE));
+      setHasNext(results.length > PAGE_SIZE);
+      setAccounts(result.accountRes.data);
+      setAllAccounts(result.allAccountsRes.data);
+      setCategories(result.categoryRes.data);
+      setPage(result.requestedPage);
+    }
+
+    setLoading(false);
+    setIsFetching(false);
+  };
+
+  const refreshData = async (
+    requestedPage = page,
+    requestedFilters = filters,
+    requestedSearch = search
+  ) => {
+    setError("");
+    setIsFetching(true);
+    applyFetchResult(
+      await fetchData(requestedPage, requestedFilters, requestedSearch)
+    );
+  };
+
   // Initial data fetch.
   useEffect(() => {
-    fetchData(1, { type: { mode: "is", values: [] }, category: { mode: "is", values: [] }, account: { mode: "is", values: [] } }, "");
+    let active = true;
+
+    fetchData(1, { type: { mode: "is", values: [] }, category: { mode: "is", values: [] }, account: { mode: "is", values: [] } }, "")
+      .then((result) => {
+        if (active) applyFetchResult(result);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [fetchData]);
 
   // Debounce search and filter changes.
@@ -148,11 +176,17 @@ export default function Transactions() {
     }
 
     setSortConfig({ field: null, direction: null });
+    let active = true;
     const timeoutId = setTimeout(() => {
-        fetchData(1, filters, search);
+        fetchData(1, filters, search).then((result) => {
+          if (active) applyFetchResult(result);
+        });
     }, 300);
 
-    return () => clearTimeout(timeoutId);
+    return () => {
+      active = false;
+      clearTimeout(timeoutId);
+    };
   }, [search, filters, fetchData]);
 
   function openCreateModal() {
@@ -216,7 +250,7 @@ export default function Transactions() {
       }
 
       setModalOpen(false);
-      await fetchData(page, filters, search);
+      await refreshData(page, filters, search);
     } catch (err) {
       setFormError(getErrorMessage(err, "Unable to save transaction."));
     } finally {
@@ -233,7 +267,7 @@ export default function Transactions() {
 
     try {
       await api.delete(`/transactions/${transaction.id}`);
-      await fetchData(page, filters, search);
+      await refreshData(page, filters, search);
     } catch (err) {
       setError(getErrorMessage(err, "Unable to delete transaction."));
     }
@@ -358,19 +392,23 @@ export default function Transactions() {
             />
             <input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setError("");
+                setIsFetching(true);
+                setSearch(e.target.value);
+              }}
               placeholder="Search transactions..."
               className="w-full pl-10 pr-4 py-3 border border-border rounded-xl text-sm outline-hidden focus:ring-2 focus:ring-ring/30"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <MultiSelectFilter label="Type" options={["income", "expense"]} value={filters.type} onChange={(v) => setFilters((f) => ({ ...f, type: v }))} getLabel={(v) => v === "income" ? "Income" : "Expense"} />
-            <MultiSelectFilter label="Category" options={categories} value={filters.category} onChange={(v) => setFilters((f) => ({ ...f, category: v }))} />
-            <MultiSelectFilter label="Account" options={accounts.map((a) => a.id)} getLabel={(id) => accounts.find((a) => String(a.id) === String(id))?.name || String(id)} value={filters.account} onChange={(v) => setFilters((f) => ({ ...f, account: v }))} />
+            <MultiSelectFilter label="Type" options={["income", "expense"]} value={filters.type} onChange={(v) => { setError(""); setIsFetching(true); setFilters((f) => ({ ...f, type: v })); }} getLabel={(v) => v === "income" ? "Income" : "Expense"} />
+            <MultiSelectFilter label="Category" options={categories} value={filters.category} onChange={(v) => { setError(""); setIsFetching(true); setFilters((f) => ({ ...f, category: v })); }} />
+            <MultiSelectFilter label="Account" options={accounts.map((a) => a.id)} getLabel={(id) => accounts.find((a) => String(a.id) === String(id))?.name || String(id)} value={filters.account} onChange={(v) => { setError(""); setIsFetching(true); setFilters((f) => ({ ...f, account: v })); }} />
 
             <button
-              onClick={() => fetchData(page, filters, search)}
+              onClick={() => { void refreshData(); }}
               disabled={isFetching}
               className="flex items-center gap-2 p-3 border border-border rounded-xl text-muted-foreground hover:bg-muted disabled:opacity-60"
               title="Refresh transactions"
@@ -504,7 +542,7 @@ export default function Transactions() {
 
             <div className="flex gap-2">
                 <button
-                onClick={() => fetchData(page - 1, filters, search)}
+                onClick={() => { void refreshData(page - 1, filters, search); }}
                 disabled={page === 1 || loading}
                 className="px-4 py-2 text-sm border border-border rounded-xl disabled:opacity-40 hover:bg-muted"
                 >
@@ -512,7 +550,7 @@ export default function Transactions() {
                 </button>
 
                 <button
-                onClick={() => fetchData(page + 1, filters, search)}
+                onClick={() => { void refreshData(page + 1, filters, search); }}
                 disabled={!hasNext || loading}
                 className="px-4 py-2 text-sm border border-border rounded-xl disabled:opacity-40 hover:bg-muted"
                 >

@@ -44,23 +44,44 @@ export default function Budgets() {
   const [saving, setSaving] = useState(false);
 
   const fetchBudgets = useCallback(async () => {
-    await Promise.resolve();
-    try {
-      setError("");
-      const response = await api.get("/budgets/", {
-        params: { month, year },
+    const response = await api.get("/budgets/", {
+      params: { month, year },
+    });
+    return response.data;
+  }, [month, year]);
+
+  useEffect(() => {
+    let active = true;
+
+    fetchBudgets()
+      .then((data) => {
+        if (!active) return;
+        setError("");
+        setBudgets(data);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.response?.data?.detail || "Could not load budgets.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
-      setBudgets(response.data);
+
+    return () => {
+      active = false;
+    };
+  }, [fetchBudgets]);
+
+  const refreshBudgets = async () => {
+    setError("");
+    try {
+      setBudgets(await fetchBudgets());
     } catch (err) {
       setError(err.response?.data?.detail || "Could not load budgets.");
     } finally {
       setLoading(false);
     }
-  }, [month, year]);
-
-  useEffect(() => {
-    void fetchBudgets();
-  }, [fetchBudgets]);
+  };
 
   const totalBudget = budgets.reduce(
     (sum, budget) => sum + Number(budget.amount || 0),
@@ -116,7 +137,7 @@ export default function Budgets() {
       setShowModal(false);
       setForm(initialForm);
       setEditingBudget(null);
-      await fetchBudgets();
+      await refreshBudgets();
     } catch (err) {
       setError(
         err.response?.data?.detail || "Could not save this budget."
@@ -132,7 +153,7 @@ export default function Budgets() {
     try {
       setError("");
       await api.delete(`/budgets/${budget.id}`);
-      await fetchBudgets();
+      await refreshBudgets();
     } catch (err) {
       setError(err.response?.data?.detail || "Could not delete budget.");
     }
@@ -181,7 +202,7 @@ export default function Budgets() {
 
         <select
           value={month}
-          onChange={(e) => { setLoading(true); setMonth(Number(e.target.value)); }}
+          onChange={(e) => { setLoading(true); setError(""); setMonth(Number(e.target.value)); }}
           className="rounded-xl border border-border bg-card px-3 py-2 text-sm outline-hidden focus:border-primary/25"
         >
           {monthNames.map((name, index) => (
@@ -193,7 +214,7 @@ export default function Budgets() {
 
         <select
           value={year}
-          onChange={(e) => { setLoading(true); setYear(Number(e.target.value)); }}
+          onChange={(e) => { setLoading(true); setError(""); setYear(Number(e.target.value)); }}
           className="rounded-xl border border-border bg-card px-3 py-2 text-sm outline-hidden focus:border-primary/25"
         >
           {[currentDate.getFullYear() - 1, currentDate.getFullYear(),
@@ -205,7 +226,10 @@ export default function Budgets() {
         </select>
 
         <button
-          onClick={fetchBudgets}
+          onClick={() => {
+            setError("");
+            void refreshBudgets();
+          }}
           className="ml-auto flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-primary/10 hover:text-primary"
         >
           <RefreshCw size={15} />

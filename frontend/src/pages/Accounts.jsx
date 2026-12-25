@@ -44,21 +44,42 @@ export default function Accounts() {
   const [deleting, setDeleting] = useState(false);
 
   const fetchAccounts = useCallback(async () => {
-    await Promise.resolve();
+    const response = await api.get("/accounts/");
+    return response.data;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    fetchAccounts()
+      .then((data) => {
+        if (!active) return;
+        setError("");
+        setAccounts(data);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.response?.data?.detail || "Could not load accounts.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchAccounts]);
+
+  const refreshAccounts = async () => {
+    setError("");
     try {
-      setError("");
-      const response = await api.get("/accounts/");
-      setAccounts(response.data);
+      setAccounts(await fetchAccounts());
     } catch (err) {
       setError(err.response?.data?.detail || "Could not load accounts.");
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    void fetchAccounts();
-  }, [fetchAccounts]);
+  };
 
   const totalBalance = accounts.reduce(
     (total, account) => total + Number(account.balance || 0),
@@ -78,7 +99,7 @@ export default function Accounts() {
 
       setShowModal(false);
       setForm(initialForm);
-      await fetchAccounts();
+      await refreshAccounts();
     } catch (err) {
       setError(err.response?.data?.detail || "Could not create account.");
     } finally {
@@ -95,7 +116,7 @@ export default function Accounts() {
     try {
       await api.delete(`/accounts/${accountToDelete.id}`);
       setAccountToDelete(null);
-      await fetchAccounts();
+      await refreshAccounts();
     } catch (err) {
       setError(
         err.response?.data?.detail ||
@@ -155,7 +176,10 @@ export default function Accounts() {
           All accounts
         </h2>
         <button
-          onClick={fetchAccounts}
+          onClick={() => {
+            setError("");
+            void refreshAccounts();
+          }}
           className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-primary/10 hover:text-primary"
         >
           <RefreshCw size={15} />

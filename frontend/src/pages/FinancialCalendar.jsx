@@ -45,19 +45,55 @@ export default function FinancialCalendar() {
   const month = displayDate.getMonth();
 
   const fetchData = useCallback(async () => {
-    await Promise.resolve();
+    const [paymentResponse, dashboardResponse, transactionsResponse] = await Promise.all([
+      api.get("/recurring-payments/"),
+      api.get("/dashboard/overview"),
+      api.get("/transactions/")
+    ]);
+
+    return {
+      payments: paymentResponse.data,
+      dashboard: dashboardResponse.data,
+      transactions: transactionsResponse.data,
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    fetchData()
+      .then((data) => {
+        if (!active) return;
+        setError("");
+        setPayments(data.payments);
+        setDashboard(data.dashboard);
+        setTransactions(data.transactions);
+      })
+      .catch((err) => {
+        if (!active) return;
+        const detail = err.response?.data?.detail;
+        setError(
+          typeof detail === "string"
+            ? detail
+            : "Could not load your financial calendar."
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchData]);
+
+  const refreshData = async () => {
+    setError("");
     try {
-      setError("");
-
-      const [paymentResponse, dashboardResponse, transactionsResponse] = await Promise.all([
-        api.get("/recurring-payments/"),
-        api.get("/dashboard/overview"),
-        api.get("/transactions/")
-      ]);
-
-      setPayments(paymentResponse.data);
-      setDashboard(dashboardResponse.data);
-      setTransactions(transactionsResponse.data);
+      const data = await fetchData();
+      setPayments(data.payments);
+      setDashboard(data.dashboard);
+      setTransactions(data.transactions);
     } catch (err) {
       const detail = err.response?.data?.detail;
       setError(
@@ -68,11 +104,7 @@ export default function FinancialCalendar() {
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    void fetchData();
-  }, [fetchData]);
+  };
 
   const activePayments = useMemo(
     () => payments.filter((payment) => payment.status === "active"),
@@ -192,7 +224,10 @@ export default function FinancialCalendar() {
         </div>
 
         <button
-          onClick={fetchData}
+          onClick={() => {
+            setError("");
+            void refreshData();
+          }}
           className="flex items-center gap-2 rounded-xl border border-primary/25 bg-card px-4 py-3 text-sm font-medium text-foreground hover:bg-primary/10"
         >
           <RefreshCw size={16} />

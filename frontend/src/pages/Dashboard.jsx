@@ -60,22 +60,48 @@ export default function Dashboard() {
   const [error, setError] = useState("");
 
   const fetchDashboard = useCallback(async () => {
-    await Promise.resolve();
-    try {
-      setError("");
-      const response = await api.get("/dashboard/overview");
-      setData(response.data);
-    } catch (err) {
-      setError(
-        err.response?.data?.detail || "Unable to load dashboard data."
-      );
-    } finally {
-      setLoading(false);
-    }
+    const response = await api.get("/dashboard/overview");
+    return response.data;
   }, []);
 
+  const refreshDashboard = () => {
+    setError("");
+    setLoading(true);
+    fetchDashboard()
+      .then((dashboardData) => {
+        setError("");
+        setData(dashboardData);
+      })
+      .catch((err) => {
+        setError(
+          err.response?.data?.detail || "Unable to load dashboard data."
+        );
+      })
+      .finally(() => setLoading(false));
+  };
+
   useEffect(() => {
-    void fetchDashboard();
+    let active = true;
+
+    fetchDashboard()
+      .then((dashboardData) => {
+        if (!active) return;
+        setError("");
+        setData(dashboardData);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err.response?.data?.detail || "Unable to load dashboard data."
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [fetchDashboard]);
 
   if (loading) {
@@ -93,7 +119,7 @@ export default function Dashboard() {
       <div className="bg-card rounded-2xl p-8 text-center">
         <p className="text-destructive mb-4">{error}</p>
         <button
-          onClick={fetchDashboard}
+          onClick={refreshDashboard}
           className="bg-primary text-primary-foreground px-5 py-2 rounded-xl"
         >
           Try again
@@ -161,7 +187,7 @@ export default function Dashboard() {
         </div>
 
         <button
-          onClick={fetchDashboard}
+          onClick={refreshDashboard}
           className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card text-sm text-foreground hover:bg-muted"
         >
           <RefreshCw size={16} />
